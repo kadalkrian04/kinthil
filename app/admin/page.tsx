@@ -9,6 +9,27 @@ import AdminDashboardClient, {
   InvoiceProductItem,
 } from './AdminDashboardClient';
 
+function formatDateISO(val: unknown): string {
+  if (val instanceof Date) {
+    const y = val.getFullYear();
+    const m = String(val.getMonth() + 1).padStart(2, '0');
+    const d = String(val.getDate()).padStart(2, '0');
+    return `${y}-${m}-${d}`;
+  }
+  const str = String(val || '');
+  if (/^\d{4}-\d{2}-\d{2}/.test(str)) {
+    return str.slice(0, 10);
+  }
+  const parsed = new Date(str);
+  if (!Number.isNaN(parsed.getTime())) {
+    const y = parsed.getFullYear();
+    const m = String(parsed.getMonth() + 1).padStart(2, '0');
+    const d = String(parsed.getDate()).padStart(2, '0');
+    return `${y}-${m}-${d}`;
+  }
+  return str.slice(0, 10);
+}
+
 async function AdminContent() {
   const cookieStore = await cookies();
   const token = cookieStore.get(COOKIE_NAME)?.value;
@@ -18,10 +39,11 @@ async function AdminContent() {
     redirect('/login');
   }
 
-  // Pastikan kolom payment_method ada di invoices
   await sql`
     ALTER TABLE invoices
-    ADD COLUMN IF NOT EXISTS payment_method VARCHAR(30) DEFAULT 'TRANSFER'
+    ADD COLUMN IF NOT EXISTS payment_method VARCHAR(30) DEFAULT 'TRANSFER',
+    ADD COLUMN IF NOT EXISTS buyer_signature TEXT,
+    ADD COLUMN IF NOT EXISTS seller_signature TEXT
   `;
 
   const [txRows, invoiceRows, itemRows] = await Promise.all([
@@ -31,7 +53,7 @@ async function AdminContent() {
       ORDER BY transaction_date DESC, id DESC
     `,
     sql`
-      SELECT id, invoice_number, customer_name, customer_phone, payment_method, status, total_amount, notes, invoice_date
+      SELECT id, invoice_number, customer_name, customer_phone, payment_method, status, total_amount, notes, invoice_date, buyer_signature, seller_signature
       FROM invoices
       ORDER BY invoice_date DESC, id DESC
     `,
@@ -51,7 +73,7 @@ async function AdminContent() {
     amount: Number(r.amount),
     payment_method: String(r.payment_method || 'TRANSFER'),
     notes: r.notes ? String(r.notes) : null,
-    transaction_date: String(r.transaction_date).slice(0, 10),
+    transaction_date: formatDateISO(r.transaction_date),
   }));
 
   const itemsByInvoice = new Map<number, InvoiceProductItem[]>();
@@ -82,7 +104,9 @@ async function AdminContent() {
       status: String(r.status || 'LUNAS'),
       total_amount: Number(r.total_amount),
       notes: r.notes ? String(r.notes) : null,
-      invoice_date: String(r.invoice_date).slice(0, 10),
+      invoice_date: formatDateISO(r.invoice_date),
+      buyer_signature: r.buyer_signature ? String(r.buyer_signature) : null,
+      seller_signature: r.seller_signature ? String(r.seller_signature) : null,
       items: itemsByInvoice.get(id) || [],
     };
   });

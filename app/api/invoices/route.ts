@@ -9,6 +9,27 @@ async function checkAuth() {
   return verifySessionToken(token);
 }
 
+function formatDateISO(val: unknown): string {
+  if (val instanceof Date) {
+    const y = val.getFullYear();
+    const m = String(val.getMonth() + 1).padStart(2, '0');
+    const d = String(val.getDate()).padStart(2, '0');
+    return `${y}-${m}-${d}`;
+  }
+  const str = String(val || '');
+  if (/^\d{4}-\d{2}-\d{2}/.test(str)) {
+    return str.slice(0, 10);
+  }
+  const parsed = new Date(str);
+  if (!Number.isNaN(parsed.getTime())) {
+    const y = parsed.getFullYear();
+    const m = String(parsed.getMonth() + 1).padStart(2, '0');
+    const d = String(parsed.getDate()).padStart(2, '0');
+    return `${y}-${m}-${d}`;
+  }
+  return str.slice(0, 10);
+}
+
 export async function POST(request: Request) {
   const session = await checkAuth();
   if (!session) {
@@ -16,10 +37,11 @@ export async function POST(request: Request) {
   }
 
   try {
-    // Pastikan kolom payment_method tersedia di tabel invoices
     await sql`
       ALTER TABLE invoices
-      ADD COLUMN IF NOT EXISTS payment_method VARCHAR(30) DEFAULT 'TRANSFER'
+      ADD COLUMN IF NOT EXISTS payment_method VARCHAR(30) DEFAULT 'TRANSFER',
+      ADD COLUMN IF NOT EXISTS buyer_signature TEXT,
+      ADD COLUMN IF NOT EXISTS seller_signature TEXT
     `;
 
     const body = await request.json();
@@ -33,6 +55,8 @@ export async function POST(request: Request) {
       invoice_date,
       items,
       auto_record_cash,
+      buyer_signature,
+      seller_signature,
     } = body;
 
     if (!customer_name || !String(customer_name).trim()) {
@@ -73,10 +97,9 @@ export async function POST(request: Request) {
     const finalPayment = payment_method || 'TRANSFER';
     const finalStatus = status || 'LUNAS';
 
-    // 1. Simpan Header Invoice
     const invRows = await sql`
       INSERT INTO invoices (
-        invoice_number, customer_name, customer_phone, payment_method, status, total_amount, notes, invoice_date
+        invoice_number, customer_name, customer_phone, payment_method, status, total_amount, notes, invoice_date, buyer_signature, seller_signature
       )
       VALUES (
         ${finalInvoiceNumber},
@@ -86,15 +109,16 @@ export async function POST(request: Request) {
         ${finalStatus},
         ${totalAmount},
         ${notes ? String(notes).trim() : null},
-        ${finalDate}
+        ${finalDate},
+        ${buyer_signature || null},
+        ${seller_signature || null}
       )
-      RETURNING id, invoice_number, customer_name, customer_phone, payment_method, status, total_amount, notes, invoice_date
+      RETURNING id, invoice_number, customer_name, customer_phone, payment_method, status, total_amount, notes, invoice_date, buyer_signature, seller_signature
     `;
 
     const createdInvoice = invRows[0];
     const invoiceId = Number(createdInvoice.id);
 
-    // 2. Simpan Detail Item Invoice
     const insertedItems = [];
     for (const item of validItems) {
       const qty = Number(item.qty) || 1;
@@ -128,7 +152,6 @@ export async function POST(request: Request) {
       });
     }
 
-    // 3. Otomatis Catat ke Arus Kas (Uang Masuk) jika dicentang
     let createdTransaction = null;
     if (auto_record_cash && totalAmount > 0) {
       const txTitle =
@@ -168,7 +191,7 @@ export async function POST(request: Request) {
         amount: Number(tx.amount),
         payment_method: String(tx.payment_method),
         notes: tx.notes ? String(tx.notes) : null,
-        transaction_date: String(tx.transaction_date).slice(0, 10),
+        transaction_date: formatDateISO(tx.transaction_date),
       };
     }
 
@@ -184,7 +207,13 @@ export async function POST(request: Request) {
         status: String(createdInvoice.status || 'LUNAS'),
         total_amount: Number(createdInvoice.total_amount),
         notes: createdInvoice.notes ? String(createdInvoice.notes) : null,
-        invoice_date: String(createdInvoice.invoice_date).slice(0, 10),
+        invoice_date: formatDateISO(createdInvoice.invoice_date),
+        buyer_signature: createdInvoice.buyer_signature
+          ? String(createdInvoice.buyer_signature)
+          : null,
+        seller_signature: createdInvoice.seller_signature
+          ? String(createdInvoice.seller_signature)
+          : null,
         items: insertedItems,
       },
       transaction: createdTransaction,
@@ -193,6 +222,39 @@ export async function POST(request: Request) {
     console.error('Error create invoice:', err);
     return NextResponse.json(
       { error: 'Gagal menyimpan invoice ke database.' },
+      { status: 500 }
+    );
+  }
+}
+
+export async function PATCH(request: Request) {
+  const session = await checkAuth();
+  if (!session) {
+    return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  }
+
+  try {
+    const body = await request.json();
+    const { id, buyer_signature, seller_signature, status } = body;
+
+    if (!id) {
+      return NextResponse.json({ error: 'ID invoice tidak valid' }, { status: 400 });
+    }
+
+    await sql`
+      UPDATE invoices
+      SET
+        buyer_signature = ${buyer_signature ?? null},
+        seller_signature = ${seller_signature ?? null},
+        status = COALESCE(${status ?? null}, status)
+      WHERE id = ${Number(id)}
+    `;
+
+    return NextResponse.json({ ok: true });
+  } catch (err) {
+    console.error('Error update signature:', err);
+    return NextResponse.json(
+      { error: 'Gagal menyimpan tanda tangan.' },
       { status: 500 }
     );
   }

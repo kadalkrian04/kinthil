@@ -25,7 +25,9 @@ import {
   Printer,
   MessageCircle,
   ShieldCheck,
+  PenTool,
 } from 'lucide-react';
+import SignaturePad from './SignaturePad';
 
 export interface TransactionItem {
   id: number;
@@ -60,6 +62,8 @@ export interface InvoiceRecord {
   total_amount: number;
   notes: string | null;
   invoice_date: string;
+  buyer_signature: string | null;
+  seller_signature: string | null;
   items: InvoiceProductItem[];
 }
 
@@ -99,6 +103,7 @@ function generateInvoiceNo(count: number) {
 
 type NavTab = 'dashboard' | 'reports' | 'invoice';
 type PeriodOption = '1M' | '3M' | '6M' | 'ALL';
+type PaperSize = 'A4' | 'A5';
 
 const PERIOD_LABELS: Record<PeriodOption, string> = {
   '1M': '1 Bulan Terakhir',
@@ -140,7 +145,7 @@ export default function AdminDashboardClient({
   const [typeFilter, setTypeFilter] = useState<'ALL' | 'IN' | 'OUT'>('ALL');
   const [paymentFilter, setPaymentFilter] = useState<string>('ALL');
 
-  // Reports Filters (1 Bulan, 3 Bulan, 6 Bulan, Semua)
+  // Reports Filters
   const [reportPeriod, setReportPeriod] = useState<PeriodOption>('1M');
   const [reportFlowFilter, setReportFlowFilter] = useState<'ALL' | 'IN' | 'OUT'>('ALL');
 
@@ -177,6 +182,8 @@ export default function AdminDashboardClient({
   const [invNotes, setInvNotes] = useState(
     'Garansi toko berlaku jika segel utuh dan bukan kerusakan akibat pemakaian (jatuh / terkena cairan).'
   );
+  const [buyerSignature, setBuyerSignature] = useState<string | null>(null);
+  const [sellerSignature, setSellerSignature] = useState<string | null>(null);
   const [autoRecordCash, setAutoRecordCash] = useState(true);
   const [invItems, setInvItems] = useState<
     {
@@ -198,9 +205,17 @@ export default function AdminDashboardClient({
     },
   ]);
   const [savingInvoice, setSavingInvoice] = useState(false);
+
+  // Preview & Paper Size & COD Signature Modal
   const [previewInvoice, setPreviewInvoice] = useState<InvoiceRecord | null>(
     null
   );
+  const [paperSize, setPaperSize] = useState<PaperSize>('A4');
+  const [isCodSignOpen, setIsCodSignOpen] = useState(false);
+  const [codBuyerSig, setCodBuyerSig] = useState<string | null>(null);
+  const [codSellerSig, setCodSellerSig] = useState<string | null>(null);
+  const [codSetLunas, setCodSetLunas] = useState(true);
+  const [savingCodSig, setSavingCodSig] = useState(false);
 
   const [toast, setToast] = useState('');
 
@@ -234,6 +249,8 @@ export default function AdminDashboardClient({
     setInvNotes(
       'Garansi toko berlaku jika segel utuh dan bukan kerusakan akibat pemakaian (jatuh / terkena cairan).'
     );
+    setBuyerSignature(null);
+    setSellerSignature(null);
     setAutoRecordCash(true);
     setInvItems([
       {
@@ -246,6 +263,55 @@ export default function AdminDashboardClient({
       },
     ]);
     setIsCreateInvoiceOpen(true);
+  }
+
+  function openCodSignModal(inv: InvoiceRecord) {
+    setCodBuyerSig(inv.buyer_signature);
+    setCodSellerSig(inv.seller_signature);
+    setCodSetLunas(inv.status === 'LUNAS');
+    setIsCodSignOpen(true);
+  }
+
+  async function handleSaveCodSignature(e: React.FormEvent) {
+    e.preventDefault();
+    if (!previewInvoice) return;
+
+    setSavingCodSig(true);
+    const nextStatus = codSetLunas ? 'LUNAS' : previewInvoice.status;
+
+    try {
+      const res = await fetch('/api/invoices', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          id: previewInvoice.id,
+          buyer_signature: codBuyerSig,
+          seller_signature: codSellerSig,
+          status: nextStatus,
+        }),
+      });
+
+      if (res.ok) {
+        const updated: InvoiceRecord = {
+          ...previewInvoice,
+          buyer_signature: codBuyerSig,
+          seller_signature: codSellerSig,
+          status: nextStatus,
+        };
+        setPreviewInvoice(updated);
+        setInvoices((prev) =>
+          prev.map((inv) => (inv.id === updated.id ? updated : inv))
+        );
+        setIsCodSignOpen(false);
+        showToast('Tanda tangan COD berhasil disimpan ke invoice!');
+      } else {
+        alert('Gagal menyimpan tanda tangan.');
+      }
+    } catch {
+      alert('Koneksi bermasalah.');
+    } finally {
+      setSavingCodSig(false);
+    }
   }
 
   function addInvoiceItemRow() {
@@ -285,7 +351,6 @@ export default function AdminDashboardClient({
     }, 0);
   }, [invItems]);
 
-  // Ringkasan Keseluruhan untuk Dashboard
   const summary = useMemo(() => {
     let totalIn = 0;
     let totalOut = 0;
@@ -301,7 +366,6 @@ export default function AdminDashboardClient({
     };
   }, [transactions]);
 
-  // Filter Data untuk Tab Dashboard
   const dashboardTransactions = useMemo(() => {
     return transactions.filter((t) => {
       if (typeFilter !== 'ALL' && t.type !== typeFilter) return false;
@@ -324,7 +388,6 @@ export default function AdminDashboardClient({
     });
   }, [transactions, typeFilter, paymentFilter, searchQuery]);
 
-  // Data Terfilter untuk Tab Reports (1M / 3M / 6M / ALL)
   const periodTransactions = useMemo(() => {
     const cutoff = getCutoffDateString(reportPeriod);
     return transactions.filter((t) => {
@@ -364,7 +427,6 @@ export default function AdminDashboardClient({
     return periodTransactions.filter((t) => t.type === reportFlowFilter);
   }, [periodTransactions, reportFlowFilter]);
 
-  // Filter Daftar Invoice
   const filteredInvoices = useMemo(() => {
     if (!invoiceSearch.trim()) return invoices;
     const q = invoiceSearch.toLowerCase();
@@ -512,6 +574,8 @@ export default function AdminDashboardClient({
           invoice_date: invDate,
           items: preparedItems,
           auto_record_cash: autoRecordCash,
+          buyer_signature: buyerSignature,
+          seller_signature: sellerSignature,
         }),
       });
 
@@ -562,12 +626,16 @@ export default function AdminDashboardClient({
     const itemLines = inv.items
       .map(
         (it, idx) =>
-          `${idx + 1}. ${it.item_name}${it.imei_sn ? ` (IMEI: ${it.imei_sn})` : ''} - ${formatRupiah(it.price * it.qty)}`
+          `${idx + 1}. ${it.item_name}${it.imei_sn ? ` (IMEI: ${it.imei_sn})` : ''} [${it.condition} - Garansi ${it.warranty}] = ${formatRupiah(it.price * it.qty)}`
       )
       .join('\n');
 
+    const signStatus = inv.buyer_signature
+      ? '✅ Sudah ditandatangani Pembeli'
+      : '•';
+
     const text = encodeURIComponent(
-      `Halo Kak ${inv.customer_name},\nTerima kasih telah berbelanja di *IRSAND GADGET*.\n\n*Detail Invoice:*\nNo: ${inv.invoice_number}\nTanggal: ${inv.invoice_date}\nStatus: ${inv.status}\n\n*Unit:*\n${itemLines}\n\n*Total: ${formatRupiah(inv.total_amount)}*\n\nSimpan pesan ini sebagai bukti pembelian & garansi toko ya Kak.`
+      `Halo Kak *${inv.customer_name}*,\nTerima kasih telah berbelanja di *IRSAND GADGET*.\n\n*INVOICE RESMI*\nNo: ${inv.invoice_number}\nTanggal: ${inv.invoice_date}\nStatus: ${inv.status} (${inv.payment_method})\n\n*Rincian Unit:*\n${itemLines}\n\n*Total Bayar: ${formatRupiah(inv.total_amount)}*\n${signStatus}\n\nSimpan bukti transaksi ini sebagai klaim garansi toko ya Kak.`
     );
 
     return formattedPhone
@@ -599,6 +667,8 @@ export default function AdminDashboardClient({
     },
   ];
 
+  const isA5 = paperSize === 'A5';
+
   return (
     <>
       <div
@@ -608,6 +678,10 @@ export default function AdminDashboardClient({
       >
         <style>{`
           @media print {
+            @page {
+              size: ${previewInvoice ? (isA5 ? 'A5 landscape' : 'A4 portrait') : 'A4 portrait'};
+              margin: ${isA5 ? '6mm' : '10mm'};
+            }
             .no-print { display: none !important; }
             body { background: #ffffff !important; }
             .print-area { box-shadow: none !important; border: 1px solid #e2e8f0 !important; }
@@ -681,7 +755,6 @@ export default function AdminDashboardClient({
 
         {/* AREA KONTEN KANAN */}
         <div className="flex min-w-0 flex-1 flex-col">
-          {/* Top Bar Header */}
           <header className="no-print sticky top-0 z-30 flex items-center justify-between border-b border-slate-200/70 bg-white/90 px-4 py-3.5 backdrop-blur sm:px-8 sm:py-4">
             <div className="flex items-center gap-3">
               <button
@@ -733,7 +806,6 @@ export default function AdminDashboardClient({
             </div>
           </header>
 
-          {/* Toast Notifikasi */}
           {toast && (
             <div className="no-print mx-4 mt-4 flex items-center gap-2 rounded-2xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-xs font-bold text-emerald-700 sm:mx-8">
               <CheckCircle2 className="h-4 w-4 shrink-0" />
@@ -741,7 +813,6 @@ export default function AdminDashboardClient({
             </div>
           )}
 
-          {/* MAIN WORKSPACE (Padding bawah ekstra di mobile agar tidak tertutup bottom nav) */}
           <main className="flex-1 space-y-6 p-4 pb-24 sm:p-8 lg:pb-8">
             {/* ================= VIEW 1: DASHBOARD ================= */}
             {activeNav === 'dashboard' && (
@@ -1225,8 +1296,8 @@ export default function AdminDashboardClient({
                       Daftar Invoice Penjualan ({invoices.length})
                     </h2>
                     <p className="mt-0.5 text-xs text-slate-400">
-                      Buat nota resmi pembeli, cetak PDF, atau kirim langsung via
-                      WhatsApp
+                      Buat nota resmi pembeli, tanda tangan COD, cetak A4/A5, atau
+                      kirim via WhatsApp
                     </p>
                   </div>
 
@@ -1260,7 +1331,7 @@ export default function AdminDashboardClient({
                         <th className="px-5 py-3.5 sm:px-6">INVOICE NO. & DATE</th>
                         <th className="px-5 py-3.5 sm:px-6">PEMBELI</th>
                         <th className="px-5 py-3.5 sm:px-6">UNIT / IMEI</th>
-                        <th className="px-5 py-3.5 sm:px-6">STATUS & BAYAR</th>
+                        <th className="px-5 py-3.5 sm:px-6">STATUS & TTD</th>
                         <th className="px-5 py-3.5 text-right sm:px-6">TOTAL (RP)</th>
                         <th className="px-5 py-3.5 text-center sm:px-6">ACTION</th>
                       </tr>
@@ -1331,9 +1402,15 @@ export default function AdminDashboardClient({
                                   >
                                     {inv.status}
                                   </span>
-                                  <span className="rounded-md bg-slate-100 px-2 py-0.5 text-[10px] font-bold text-slate-600 uppercase">
-                                    {inv.payment_method}
-                                  </span>
+                                  {inv.buyer_signature ? (
+                                    <span className="rounded-md bg-blue-50 px-2 py-0.5 text-[10px] font-bold text-blue-600">
+                                      TTD OK
+                                    </span>
+                                  ) : (
+                                    <span className="rounded-md bg-slate-100 px-2 py-0.5 text-[10px] font-medium text-slate-500">
+                                      Belum TTD
+                                    </span>
+                                  )}
                                 </div>
                               </td>
 
@@ -1348,11 +1425,11 @@ export default function AdminDashboardClient({
                                   <button
                                     type="button"
                                     onClick={() => setPreviewInvoice(inv)}
-                                    title="Lihat & Cetak PDF"
+                                    title="Lihat, TTD COD & Cetak PDF"
                                     className="inline-flex h-8 items-center gap-1 rounded-lg border border-blue-200 bg-blue-50 px-2.5 text-[11px] font-bold text-blue-600 transition hover:bg-blue-600 hover:text-white"
                                   >
                                     <Printer className="h-3.5 w-3.5" />
-                                    <span>PDF</span>
+                                    <span>Nota</span>
                                   </button>
 
                                   <a
@@ -1386,7 +1463,7 @@ export default function AdminDashboardClient({
             )}
           </main>
 
-          {/* BOTTOM NAVIGATION BAR KHUSUS HP (MOBILE-FRIENDLY ONE-HAND) */}
+          {/* BOTTOM NAVIGATION BAR KHUSUS HP */}
           <nav className="no-print fixed right-0 bottom-0 left-0 z-30 flex items-center justify-around border-t border-slate-200/90 bg-white/95 px-2 py-2 backdrop-blur lg:hidden">
             {navItems.map((item) => {
               const active = activeNav === item.id;
@@ -1697,7 +1774,7 @@ export default function AdminDashboardClient({
                     Buat Invoice Penjualan HP
                   </h3>
                   <p className="text-xs text-slate-400">
-                    Isi data pembeli dan unit HP yang dibeli
+                    Isi data pembeli, unit HP, dan tanda tangan digital
                   </p>
                 </div>
                 <button
@@ -1776,7 +1853,7 @@ export default function AdminDashboardClient({
                       className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-base text-slate-900 focus:border-blue-600 focus:outline-none"
                     >
                       <option value="TRANSFER">Transfer Bank</option>
-                      <option value="CASH">Cash / Tunai</option>
+                      <option value="CASH">Cash / COD</option>
                       <option value="QRIS">QRIS</option>
                     </select>
                   </div>
@@ -1791,7 +1868,7 @@ export default function AdminDashboardClient({
                     >
                       <option value="LUNAS">LUNAS</option>
                       <option value="DP">DP (Down Payment)</option>
-                      <option value="BELUM LUNAS">BELUM LUNAS</option>
+                      <option value="BELUM LUNAS">BELUM LUNAS (COD)</option>
                     </select>
                   </div>
                 </div>
@@ -1968,6 +2045,26 @@ export default function AdminDashboardClient({
                   </div>
                 </div>
 
+                {/* Kolom Pengisian Tanda Tangan Digital (Opsional / Bisa diisi saat COD) */}
+                <div className="rounded-2xl border border-slate-200 bg-slate-50/70 p-3.5 sm:p-4">
+                  <p className="mb-2.5 text-xs font-extrabold text-slate-800">
+                    Tanda Tangan Digital (Bisa diisi sekarang atau nanti saat
+                    COD)
+                  </p>
+                  <div className="grid gap-3 sm:grid-cols-2">
+                    <SignaturePad
+                      label="Tanda Tangan Pembeli"
+                      value={buyerSignature}
+                      onChange={setBuyerSignature}
+                    />
+                    <SignaturePad
+                      label="Tanda Tangan Admin (IRSAND GADGET)"
+                      value={sellerSignature}
+                      onChange={setSellerSignature}
+                    />
+                  </div>
+                </div>
+
                 <div>
                   <label className="mb-1 block text-xs font-bold text-slate-700">
                     Keterangan / Syarat Garansi di Nota
@@ -2020,16 +2117,45 @@ export default function AdminDashboardClient({
         )}
       </div>
 
-      {/* ================= MODAL PREVIEW & CETAK PDF INVOICE ================= */}
+      {/* ================= MODAL PREVIEW, TTD COD & CETAK PDF (A4 / A5) ================= */}
       {previewInvoice && (
         <div className="fixed inset-0 z-50 flex flex-col items-center overflow-y-auto bg-slate-900/60 p-3 backdrop-blur-xs sm:p-4 print:static print:inset-auto print:block print:bg-white print:p-0">
-          {/* Action Toolbar Atas (Sembunyi saat Print PDF) */}
-          <div className="mb-3 flex w-full max-w-3xl flex-wrap items-center justify-between gap-2.5 rounded-2xl bg-white px-4 py-3 shadow-xl sm:px-5 print:hidden">
-            <span className="text-xs font-extrabold text-slate-800">
-              Nota: {previewInvoice.invoice_number}
-            </span>
-
+          {/* Action Toolbar Atas */}
+          <div className="mb-3 flex w-full max-w-3xl flex-wrap items-center justify-between gap-2 rounded-2xl bg-white px-4 py-3 shadow-xl sm:px-5 print:hidden">
+            {/* Kiri: Pilihan Kertas A4 / A5 */}
             <div className="flex items-center gap-2">
+              <span className="hidden text-xs font-bold text-slate-500 sm:inline">
+                Ukuran Kertas:
+              </span>
+              <div className="flex rounded-xl bg-slate-100 p-1">
+                {(['A4', 'A5'] as PaperSize[]).map((size) => (
+                  <button
+                    key={size}
+                    type="button"
+                    onClick={() => setPaperSize(size)}
+                    className={`rounded-lg px-3 py-1 text-xs font-extrabold transition ${
+                      paperSize === size
+                        ? 'bg-blue-600 text-white shadow-2xs'
+                        : 'text-slate-600 hover:text-slate-900'
+                    }`}
+                  >
+                    {size}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {/* Kanan: TTD COD + Kirim WA + Cetak PDF + Tutup */}
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={() => openCodSignModal(previewInvoice)}
+                className="inline-flex items-center gap-1.5 rounded-xl border border-amber-300 bg-amber-50 px-3 py-2 text-xs font-bold text-amber-800 transition hover:bg-amber-500 hover:text-white"
+              >
+                <PenTool className="h-3.5 w-3.5" />
+                <span>TTD COD</span>
+              </button>
+
               <a
                 href={buildCustomerWaLink(previewInvoice)}
                 target="_blank"
@@ -2046,7 +2172,7 @@ export default function AdminDashboardClient({
                 className="inline-flex items-center gap-1.5 rounded-xl bg-blue-600 px-3.5 py-2 text-xs font-bold text-white shadow-sm transition hover:bg-blue-700"
               >
                 <Printer className="h-3.5 w-3.5" />
-                <span>Cetak PDF</span>
+                <span>Cetak {paperSize}</span>
               </button>
 
               <button
@@ -2059,25 +2185,38 @@ export default function AdminDashboardClient({
             </div>
           </div>
 
-          {/* KERTAS NOTA / INVOICE IRSAND GADGET (Compact agar muat 1 lembar kertas) */}
+          {/* KERTAS NOTA / INVOICE IRSAND GADGET (Menyesuaikan A4 atau A5) */}
           <div
             id="printable-invoice"
-            className="w-full max-w-3xl rounded-3xl border border-slate-200 bg-white p-5 text-slate-900 shadow-2xl sm:p-8 print:max-w-none print:rounded-none print:border-0 print:p-4 print:shadow-none"
+            className={`w-full rounded-3xl border border-slate-200 bg-white text-slate-900 shadow-2xl print:max-w-none print:rounded-none print:border-0 print:shadow-none ${
+              isA5
+                ? 'max-w-2xl p-4 sm:p-6 print:p-2'
+                : 'max-w-3xl p-5 sm:p-8 print:p-4'
+            }`}
           >
             {/* Header Kop Toko dengan Logo Kecil */}
-            <div className="flex flex-col justify-between gap-4 border-b-2 border-blue-600 pb-4 sm:flex-row sm:items-center">
+            <div
+              className={`flex flex-col justify-between gap-3 border-b-2 border-blue-600 sm:flex-row sm:items-center ${
+                isA5 ? 'pb-3' : 'pb-4'
+              }`}
+            >
               <div className="flex items-center gap-3">
-                {/* Logo IRSAND GADGET Ukuran Ringkas */}
                 <div className="print-exact inline-flex shrink-0 items-center rounded-xl bg-black px-2.5 py-1.5">
                   <img
                     src="/logo-irsand.jpg"
                     alt="IRSAND GADGET"
-                    className="h-7 w-auto object-contain sm:h-8"
+                    className={`w-auto object-contain ${
+                      isA5 ? 'h-6' : 'h-7 sm:h-8'
+                    }`}
                   />
                 </div>
 
                 <div>
-                  <p className="text-xs font-extrabold tracking-tight text-slate-900 uppercase sm:text-sm">
+                  <p
+                    className={`font-extrabold tracking-tight text-slate-900 uppercase ${
+                      isA5 ? 'text-xs' : 'text-xs sm:text-sm'
+                    }`}
+                  >
                     IRSAND GADGET
                   </p>
                   <p className="text-[11px] font-semibold text-blue-600">
@@ -2090,10 +2229,14 @@ export default function AdminDashboardClient({
               </div>
 
               <div className="text-left sm:text-right">
-                <span className="print-exact inline-block rounded-md bg-blue-50 px-2.5 py-0.5 text-[11px] font-extrabold tracking-wider text-blue-700 uppercase">
-                  INVOICE PENJUALAN
+                <span className="print-exact inline-block rounded-md bg-blue-50 px-2.5 py-0.5 text-[10px] font-extrabold tracking-wider text-blue-700 uppercase">
+                  INVOICE PENJUALAN ({paperSize})
                 </span>
-                <p className="mt-1 text-sm font-extrabold text-slate-900">
+                <p
+                  className={`mt-1 font-extrabold text-slate-900 ${
+                    isA5 ? 'text-xs' : 'text-sm'
+                  }`}
+                >
                   {previewInvoice.invoice_number}
                 </p>
                 <p className="text-[11px] text-slate-500">
@@ -2103,12 +2246,20 @@ export default function AdminDashboardClient({
             </div>
 
             {/* Info Pembeli & Pembayaran */}
-            <div className="mt-4 grid gap-3 rounded-2xl bg-slate-50/90 p-4 sm:grid-cols-2">
+            <div
+              className={`grid gap-3 rounded-2xl bg-slate-50/90 sm:grid-cols-2 ${
+                isA5 ? 'mt-3 p-3' : 'mt-4 p-4'
+              }`}
+            >
               <div>
                 <p className="text-[10px] font-bold tracking-wider text-slate-400 uppercase">
                   DITAGIHKAN KEPADA
                 </p>
-                <p className="mt-0.5 text-sm font-extrabold text-slate-900 sm:text-base">
+                <p
+                  className={`mt-0.5 font-extrabold text-slate-900 ${
+                    isA5 ? 'text-sm' : 'text-sm sm:text-base'
+                  }`}
+                >
                   {previewInvoice.customer_name}
                 </p>
                 <p className="text-xs text-slate-600">
@@ -2122,7 +2273,7 @@ export default function AdminDashboardClient({
                 </p>
                 <div className="mt-1 flex items-center gap-2 sm:justify-end">
                   <span
-                    className={`print-exact rounded-md px-2.5 py-0.5 text-[11px] font-extrabold uppercase ${
+                    className={`print-exact rounded-md px-2.5 py-0.5 text-[10px] font-extrabold uppercase ${
                       previewInvoice.status === 'LUNAS'
                         ? 'bg-emerald-100 text-emerald-700'
                         : 'bg-amber-100 text-amber-700'
@@ -2130,7 +2281,7 @@ export default function AdminDashboardClient({
                   >
                     {previewInvoice.status}
                   </span>
-                  <span className="print-exact rounded-md bg-blue-100 px-2.5 py-0.5 text-[11px] font-bold text-blue-700 uppercase">
+                  <span className="print-exact rounded-md bg-blue-100 px-2.5 py-0.5 text-[10px] font-bold text-blue-700 uppercase">
                     {previewInvoice.payment_method}
                   </span>
                 </div>
@@ -2138,44 +2289,64 @@ export default function AdminDashboardClient({
             </div>
 
             {/* Tabel Item Unit HP */}
-            <div className="mt-4 overflow-x-auto">
+            <div className={`overflow-x-auto ${isA5 ? 'mt-3' : 'mt-4'}`}>
               <table className="w-full border-collapse text-left">
                 <thead>
-                  <tr className="border-b-2 border-slate-200 text-[10px] font-extrabold tracking-wider text-slate-500 uppercase sm:text-[11px]">
-                    <th className="py-2.5 pr-2">NO</th>
-                    <th className="py-2.5 pr-2">UNIT HP / SPESIFIKASI</th>
-                    <th className="py-2.5 pr-2">KONDISI</th>
-                    <th className="py-2.5 pr-2">GARANSI</th>
-                    <th className="py-2.5 pr-2 text-center">QTY</th>
-                    <th className="py-2.5 text-right">HARGA</th>
+                  <tr className="border-b-2 border-slate-200 text-[10px] font-extrabold tracking-wider text-slate-500 uppercase">
+                    <th className="py-2 pr-2">NO</th>
+                    <th className="py-2 pr-2">UNIT HP / SPESIFIKASI</th>
+                    <th className="py-2 pr-2">KONDISI</th>
+                    <th className="py-2 pr-2">GARANSI</th>
+                    <th className="py-2 pr-2 text-center">QTY</th>
+                    <th className="py-2 text-right">HARGA</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100 text-xs">
                   {previewInvoice.items.map((it, i) => (
                     <tr key={i}>
-                      <td className="py-2.5 pr-2 font-semibold text-slate-500">
+                      <td
+                        className={`pr-2 font-semibold text-slate-500 ${
+                          isA5 ? 'py-1.5' : 'py-2.5'
+                        }`}
+                      >
                         {i + 1}
                       </td>
-                      <td className="py-2.5 pr-2">
+                      <td className={`pr-2 ${isA5 ? 'py-1.5' : 'py-2.5'}`}>
                         <p className="font-extrabold text-slate-900 uppercase">
                           {it.item_name}
                         </p>
                         {it.imei_sn && (
-                          <p className="mt-0.5 font-mono text-[10px] text-slate-500 sm:text-[11px]">
+                          <p className="font-mono text-[10px] text-slate-500">
                             IMEI / SN: {it.imei_sn}
                           </p>
                         )}
                       </td>
-                      <td className="py-2.5 pr-2 font-semibold text-slate-700">
+                      <td
+                        className={`pr-2 font-semibold text-slate-700 ${
+                          isA5 ? 'py-1.5' : 'py-2.5'
+                        }`}
+                      >
                         {it.condition}
                       </td>
-                      <td className="py-2.5 pr-2 font-semibold text-blue-600">
+                      <td
+                        className={`pr-2 font-semibold text-blue-600 ${
+                          isA5 ? 'py-1.5' : 'py-2.5'
+                        }`}
+                      >
                         {it.warranty}
                       </td>
-                      <td className="py-2.5 pr-2 text-center font-bold text-slate-800">
+                      <td
+                        className={`pr-2 text-center font-bold text-slate-800 ${
+                          isA5 ? 'py-1.5' : 'py-2.5'
+                        }`}
+                      >
                         {it.qty}
                       </td>
-                      <td className="py-2.5 text-right font-extrabold whitespace-nowrap text-slate-900">
+                      <td
+                        className={`text-right font-extrabold whitespace-nowrap text-slate-900 ${
+                          isA5 ? 'py-1.5' : 'py-2.5'
+                        }`}
+                      >
                         {formatRupiah(it.price * it.qty)}
                       </td>
                     </tr>
@@ -2185,13 +2356,21 @@ export default function AdminDashboardClient({
             </div>
 
             {/* Total Pembayaran */}
-            <div className="mt-4 flex justify-end border-t-2 border-slate-200 pt-3">
+            <div
+              className={`flex justify-end border-t-2 border-slate-200 ${
+                isA5 ? 'mt-3 pt-2.5' : 'mt-4 pt-3'
+              }`}
+            >
               <div className="w-full max-w-xs space-y-1.5">
                 <div className="flex items-center justify-between text-xs text-slate-500">
                   <span>Subtotal</span>
                   <span>{formatRupiah(previewInvoice.total_amount)}</span>
                 </div>
-                <div className="print-exact flex items-center justify-between rounded-xl bg-blue-600 px-4 py-2.5 text-white">
+                <div
+                  className={`print-exact flex items-center justify-between rounded-xl bg-blue-600 px-4 text-white ${
+                    isA5 ? 'py-2' : 'py-2.5'
+                  }`}
+                >
                   <span className="text-xs font-bold uppercase">
                     Total Bayar
                   </span>
@@ -2202,9 +2381,13 @@ export default function AdminDashboardClient({
               </div>
             </div>
 
-            {/* Catatan & Tanda Tangan */}
-            <div className="mt-6 grid gap-5 border-t border-slate-100 pt-4 sm:grid-cols-12">
-              <div className="sm:col-span-7">
+            {/* Catatan & Tanda Tangan Digital */}
+            <div
+              className={`grid gap-4 border-t border-slate-100 sm:grid-cols-12 ${
+                isA5 ? 'mt-4 pt-3' : 'mt-6 pt-4'
+              }`}
+            >
+              <div className="sm:col-span-6">
                 <div className="flex items-center gap-1.5 text-xs font-bold text-slate-700">
                   <ShieldCheck className="h-4 w-4 text-blue-600" />
                   <span>Catatan & Ketentuan Garansi</span>
@@ -2214,24 +2397,126 @@ export default function AdminDashboardClient({
                 </p>
               </div>
 
-              <div className="flex justify-between gap-6 text-center text-xs sm:col-span-5 sm:justify-end">
-                <div>
+              <div className="flex justify-between gap-4 text-center text-xs sm:col-span-6 sm:justify-end">
+                {/* Kolom Tanda Tangan Pembeli */}
+                <div className="w-32">
                   <p className="text-slate-400">Pembeli,</p>
-                  <div className="h-12" />
-                  <p className="border-t border-slate-300 px-3 pt-1 font-bold text-slate-800">
+                  <div
+                    className={`flex items-center justify-center ${
+                      isA5 ? 'h-12' : 'h-16'
+                    }`}
+                  >
+                    {previewInvoice.buyer_signature ? (
+                      <img
+                        src={previewInvoice.buyer_signature}
+                        alt="TTD Pembeli"
+                        className="max-h-full max-w-full object-contain"
+                      />
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => openCodSignModal(previewInvoice)}
+                        className="rounded-lg border border-dashed border-amber-300 bg-amber-50/70 px-2 py-1 text-[10px] font-bold text-amber-700 hover:bg-amber-100 print:hidden"
+                      >
+                        + TTD Pembeli
+                      </button>
+                    )}
+                  </div>
+                  <p className="border-t border-slate-300 px-2 pt-1 font-bold text-slate-800">
                     {previewInvoice.customer_name}
                   </p>
                 </div>
 
-                <div>
+                {/* Kolom Tanda Tangan Admin */}
+                <div className="w-32">
                   <p className="text-slate-400">Hormat Kami,</p>
-                  <div className="h-12" />
-                  <p className="border-t border-slate-300 px-3 pt-1 font-bold text-blue-600">
+                  <div
+                    className={`flex items-center justify-center ${
+                      isA5 ? 'h-12' : 'h-16'
+                    }`}
+                  >
+                    {previewInvoice.seller_signature && (
+                      <img
+                        src={previewInvoice.seller_signature}
+                        alt="TTD Admin"
+                        className="max-h-full max-w-full object-contain"
+                      />
+                    )}
+                  </div>
+                  <p className="border-t border-slate-300 px-2 pt-1 font-bold text-blue-600">
                     IRSAND GADGET
                   </p>
                 </div>
               </div>
             </div>
+          </div>
+        </div>
+      )}
+
+      {/* ================= MODAL KHUSUS TANDA TANGAN COD DI LAYAR HP ================= */}
+      {isCodSignOpen && previewInvoice && (
+        <div className="fixed inset-0 z-[60] flex items-center justify-center bg-slate-900/70 p-4 backdrop-blur-xs print:hidden">
+          <div className="max-h-[92vh] w-full max-w-md overflow-y-auto rounded-3xl border border-slate-100 bg-white p-5 shadow-2xl sm:p-6">
+            <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+              <div>
+                <h3 className="text-base font-extrabold text-slate-900">
+                  Tanda Tangan Serah Terima COD
+                </h3>
+                <p className="text-xs text-slate-400">
+                  Pembeli: <strong>{previewInvoice.customer_name}</strong>
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setIsCodSignOpen(false)}
+                className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            <form onSubmit={handleSaveCodSignature} className="mt-4 space-y-4">
+              <SignaturePad
+                label={`Tanda Tangan Pembeli (${previewInvoice.customer_name})`}
+                value={codBuyerSig}
+                onChange={setCodBuyerSig}
+              />
+
+              <SignaturePad
+                label="Tanda Tangan Admin (IRSAND GADGET)"
+                value={codSellerSig}
+                onChange={setCodSellerSig}
+              />
+
+              <label className="flex cursor-pointer items-center gap-2.5 rounded-xl border border-emerald-200 bg-emerald-50/70 px-3.5 py-2.5 text-xs font-semibold text-emerald-800 select-none">
+                <input
+                  type="checkbox"
+                  checked={codSetLunas}
+                  onChange={(e) => setCodSetLunas(e.target.checked)}
+                  className="h-4 w-4 rounded border-emerald-400 text-blue-600"
+                />
+                <span>
+                  Tandai status invoice menjadi <strong>LUNAS</strong>
+                </span>
+              </label>
+
+              <div className="flex justify-end gap-2 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setIsCodSignOpen(false)}
+                  className="rounded-xl border border-slate-200 px-4 py-2.5 text-xs font-bold text-slate-600 hover:bg-slate-50"
+                >
+                  Batal
+                </button>
+                <button
+                  type="submit"
+                  disabled={savingCodSig}
+                  className="rounded-xl bg-blue-600 px-5 py-2.5 text-xs font-bold text-white shadow-md hover:bg-blue-700 disabled:opacity-60"
+                >
+                  {savingCodSig ? 'Menyimpan...' : 'Simpan Tanda Tangan'}
+                </button>
+              </div>
+            </form>
           </div>
         </div>
       )}
