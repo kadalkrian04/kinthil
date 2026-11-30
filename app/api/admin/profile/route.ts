@@ -68,7 +68,6 @@ export async function PATCH(request: Request) {
         WHERE id = ${adminId}
       `;
 
-      // Perbarui cookie sesi jika username berubah
       const newToken = createSessionToken(nextUsername);
       cookieStore.set(COOKIE_NAME, newToken, {
         httpOnly: true,
