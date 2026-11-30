@@ -4,10 +4,10 @@ import { useState, useMemo } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import {
-  Smartphone,
   LayoutDashboard,
   BarChart3,
   FileText,
+  User,
   LogOut,
   Wallet,
   TrendingUp,
@@ -16,6 +16,7 @@ import {
   Search,
   Plus,
   Eye,
+  EyeOff,
   Trash2,
   X,
   CheckCircle2,
@@ -26,6 +27,9 @@ import {
   MessageCircle,
   ShieldCheck,
   PenTool,
+  KeyRound,
+  Store,
+  AlertCircle,
 } from 'lucide-react';
 import SignaturePad from './SignaturePad';
 
@@ -67,6 +71,14 @@ export interface InvoiceRecord {
   items: InvoiceProductItem[];
 }
 
+export interface AdminProfileData {
+  username: string;
+  display_name: string;
+  store_name: string;
+  whatsapp_number: string;
+  instagram_handle: string;
+}
+
 const IN_CATEGORIES = [
   'Penjualan HP',
   'Tukar Tambah (Selisih Masuk)',
@@ -101,7 +113,7 @@ function generateInvoiceNo(count: number) {
   return `INV-IG-${y}${m}${d}-${seq}`;
 }
 
-type NavTab = 'dashboard' | 'reports' | 'invoice';
+type NavTab = 'dashboard' | 'reports' | 'invoice' | 'profile';
 type PeriodOption = '1M' | '3M' | '6M' | 'ALL';
 type PaperSize = 'A4' | 'A5';
 
@@ -126,11 +138,11 @@ function getCutoffDateString(period: PeriodOption): string | null {
 export default function AdminDashboardClient({
   initialTransactions,
   initialInvoices,
-  adminName,
+  initialProfile,
 }: {
   initialTransactions: TransactionItem[];
   initialInvoices: InvoiceRecord[];
-  adminName: string;
+  initialProfile: AdminProfileData;
 }) {
   const router = useRouter();
   const [activeNav, setActiveNav] = useState<NavTab>('dashboard');
@@ -139,6 +151,7 @@ export default function AdminDashboardClient({
   const [transactions, setTransactions] =
     useState<TransactionItem[]>(initialTransactions);
   const [invoices, setInvoices] = useState<InvoiceRecord[]>(initialInvoices);
+  const [profile, setProfile] = useState<AdminProfileData>(initialProfile);
 
   // Dashboard Filters
   const [searchQuery, setSearchQuery] = useState('');
@@ -216,6 +229,27 @@ export default function AdminDashboardClient({
   const [codSellerSig, setCodSellerSig] = useState<string | null>(null);
   const [codSetLunas, setCodSetLunas] = useState(true);
   const [savingCodSig, setSavingCodSig] = useState(false);
+
+  // Profile & Password Form States
+  const [profDisplayName, setProfDisplayName] = useState(
+    initialProfile.display_name
+  );
+  const [profUsername, setProfUsername] = useState(initialProfile.username);
+  const [profStoreName, setProfStoreName] = useState(initialProfile.store_name);
+  const [profWhatsapp, setProfWhatsapp] = useState(
+    initialProfile.whatsapp_number
+  );
+  const [profInstagram, setProfInstagram] = useState(
+    initialProfile.instagram_handle
+  );
+  const [savingProfile, setSavingProfile] = useState(false);
+
+  const [currentPassword, setCurrentPassword] = useState('');
+  const [newPassword, setNewPassword] = useState('');
+  const [confirmPassword, setConfirmPassword] = useState('');
+  const [showPasswords, setShowPasswords] = useState(false);
+  const [passwordError, setPasswordError] = useState('');
+  const [savingPassword, setSavingPassword] = useState(false);
 
   const [toast, setToast] = useState('');
 
@@ -617,6 +651,78 @@ export default function AdminDashboardClient({
     }
   }
 
+  async function handleSaveProfile(e: React.FormEvent) {
+    e.preventDefault();
+    setSavingProfile(true);
+    try {
+      const res = await fetch('/api/admin/profile', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'update_profile',
+          username: profUsername,
+          display_name: profDisplayName,
+          store_name: profStoreName,
+          whatsapp_number: profWhatsapp,
+          instagram_handle: profInstagram,
+        }),
+      });
+
+      const data = await res.json();
+      if (res.ok && data.profile) {
+        setProfile(data.profile);
+        showToast('Profil admin & toko berhasil diperbarui!');
+      } else {
+        alert(data.error || 'Gagal memperbarui profil.');
+      }
+    } catch {
+      alert('Koneksi bermasalah.');
+    } finally {
+      setSavingProfile(false);
+    }
+  }
+
+  async function handleChangePassword(e: React.FormEvent) {
+    e.preventDefault();
+    setPasswordError('');
+
+    if (newPassword.length < 6) {
+      setPasswordError('Password baru minimal 6 karakter.');
+      return;
+    }
+    if (newPassword !== confirmPassword) {
+      setPasswordError('Konfirmasi password baru tidak cocok.');
+      return;
+    }
+
+    setSavingPassword(true);
+    try {
+      const res = await fetch('/api/admin/profile', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'change_password',
+          current_password: currentPassword,
+          new_password: newPassword,
+        }),
+      });
+
+      const data = await res.json();
+      if (res.ok) {
+        setCurrentPassword('');
+        setNewPassword('');
+        setConfirmPassword('');
+        showToast('Password admin berhasil diubah!');
+      } else {
+        setPasswordError(data.error || 'Gagal mengganti password.');
+      }
+    } catch {
+      setPasswordError('Terjadi kesalahan jaringan.');
+    } finally {
+      setSavingPassword(false);
+    }
+  }
+
   function buildCustomerWaLink(inv: InvoiceRecord) {
     const rawPhone = (inv.customer_phone || '').replace(/\D/g, '');
     const formattedPhone = rawPhone.startsWith('0')
@@ -635,7 +741,7 @@ export default function AdminDashboardClient({
       : '•';
 
     const text = encodeURIComponent(
-      `Halo Kak *${inv.customer_name}*,\nTerima kasih telah berbelanja di *IRSAND GADGET*.\n\n*INVOICE RESMI*\nNo: ${inv.invoice_number}\nTanggal: ${inv.invoice_date}\nStatus: ${inv.status} (${inv.payment_method})\n\n*Rincian Unit:*\n${itemLines}\n\n*Total Bayar: ${formatRupiah(inv.total_amount)}*\n${signStatus}\n\nSimpan bukti transaksi ini sebagai klaim garansi toko ya Kak.`
+      `Halo Kak *${inv.customer_name}*,\nTerima kasih telah berbelanja di *${profile.store_name}*.\n\n*INVOICE RESMI*\nNo: ${inv.invoice_number}\nTanggal: ${inv.invoice_date}\nStatus: ${inv.status} (${inv.payment_method})\n\n*Rincian Unit:*\n${itemLines}\n\n*Total Bayar: ${formatRupiah(inv.total_amount)}*\n${signStatus}\n\nSimpan bukti transaksi ini sebagai klaim garansi toko ya Kak.`
     );
 
     return formattedPhone
@@ -664,6 +770,11 @@ export default function AdminDashboardClient({
       id: 'invoice',
       label: 'Invoice',
       icon: <FileText className="h-4 w-4" />,
+    },
+    {
+      id: 'profile',
+      label: 'Profile',
+      icon: <User className="h-4 w-4" />,
     },
   ];
 
@@ -704,12 +815,14 @@ export default function AdminDashboardClient({
           }`}
         >
           <div className="flex items-center gap-3 px-6 py-6">
-            <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-gradient-to-br from-blue-600 to-sky-500 text-white shadow-md shadow-blue-600/20">
-              <Smartphone className="h-5 w-5" />
-            </div>
+            <img
+              src="/icon-irsand.png"
+              alt="IRSAND GADGET"
+              className="h-10 w-10 shrink-0 rounded-full border border-blue-100 bg-white object-contain p-0.5 shadow-sm"
+            />
             <div>
               <p className="text-sm font-extrabold tracking-tight text-slate-900 uppercase">
-                IRSAND GADGET
+                {profile.store_name}
               </p>
               <p className="text-[11px] font-medium text-slate-400">
                 Management System
@@ -769,13 +882,16 @@ export default function AdminDashboardClient({
                   {activeNav === 'dashboard' && 'Dashboard'}
                   {activeNav === 'reports' && 'Financial Reports'}
                   {activeNav === 'invoice' && 'Invoice & Nota'}
+                  {activeNav === 'profile' && 'Profile Admin'}
                 </h1>
                 <p className="hidden text-xs text-slate-400 sm:block">
                   {activeNav === 'reports'
                     ? 'Laporan gabungan uang masuk & uang keluar per periode'
                     : activeNav === 'invoice'
-                      ? 'Buat dan cetak nota invoice resmi IRSAND GADGET'
-                      : 'Ringkasan arus kas dan aktivitas penjualan IRSAND GADGET'}
+                      ? `Buat dan cetak nota invoice resmi ${profile.store_name}`
+                      : activeNav === 'profile'
+                        ? 'Kelola identitas akun admin, informasi toko & password login'
+                        : `Ringkasan arus kas dan aktivitas penjualan ${profile.store_name}`}
                 </p>
               </div>
             </div>
@@ -790,19 +906,23 @@ export default function AdminDashboardClient({
                 <ExternalLink className="h-3.5 w-3.5" />
               </Link>
 
-              <div className="flex items-center gap-2 rounded-2xl border border-blue-100 bg-blue-50/60 px-2.5 py-1.5 sm:px-3">
+              <button
+                type="button"
+                onClick={() => setActiveNav('profile')}
+                className="flex items-center gap-2 rounded-2xl border border-blue-100 bg-blue-50/60 px-2.5 py-1.5 transition hover:border-blue-300 sm:px-3"
+              >
                 <div className="flex h-7 w-7 items-center justify-center rounded-xl bg-blue-600 text-[11px] font-extrabold text-white uppercase sm:h-8 sm:w-8 sm:text-xs">
-                  {adminName.slice(0, 2)}
+                  {profile.display_name.slice(0, 2)}
                 </div>
                 <div className="hidden text-left sm:block">
                   <p className="text-xs font-bold text-slate-900 capitalize">
-                    {adminName}
+                    {profile.display_name}
                   </p>
                   <p className="text-[10px] font-semibold text-blue-600">
-                    IRSAND GADGET
+                    {profile.store_name}
                   </p>
                 </div>
-              </div>
+              </button>
             </div>
           </header>
 
@@ -1074,7 +1194,8 @@ export default function AdminDashboardClient({
                       Financial Reports
                     </h2>
                     <p className="mt-0.5 text-xs text-slate-400">
-                      Laporan gabungan uang masuk & uang keluar IRSAND GADGET
+                      Laporan gabungan uang masuk & uang keluar{' '}
+                      {profile.store_name}
                     </p>
                   </div>
 
@@ -1461,10 +1582,248 @@ export default function AdminDashboardClient({
                 </div>
               </section>
             )}
+
+            {/* ================= VIEW 4: PROFILE ADMIN & GANTI PASSWORD ================= */}
+            {activeNav === 'profile' && (
+              <div className="grid gap-6 lg:grid-cols-12">
+                {/* Kiri: Edit Identitas Profil & Toko */}
+                <section className="rounded-3xl border border-slate-200/70 bg-white p-5 shadow-2xs sm:p-6 lg:col-span-7">
+                  <div className="flex items-center gap-3.5 border-b border-slate-100 pb-5">
+                    <img
+                      src="/icon-irsand.png"
+                      alt="IRSAND GADGET"
+                      className="h-14 w-14 rounded-full border border-blue-100 bg-white object-contain p-1 shadow-xs"
+                    />
+                    <div>
+                      <div className="flex items-center gap-2">
+                        <h2 className="text-base font-extrabold text-slate-900">
+                          Identitas Admin & Toko
+                        </h2>
+                        <span className="rounded-full bg-blue-50 px-2.5 py-0.5 text-[10px] font-bold text-blue-600">
+                          Owner
+                        </span>
+                      </div>
+                      <p className="mt-0.5 text-xs text-slate-400">
+                        Pengaturan nama tampilan admin, username login, dan info
+                        toko
+                      </p>
+                    </div>
+                  </div>
+
+                  <form onSubmit={handleSaveProfile} className="mt-5 space-y-4">
+                    <div className="grid gap-4 sm:grid-cols-2">
+                      <div>
+                        <label className="mb-1.5 block text-xs font-bold text-slate-700">
+                          Nama Tampilan Admin
+                        </label>
+                        <input
+                          type="text"
+                          required
+                          value={profDisplayName}
+                          onChange={(e) => setProfDisplayName(e.target.value)}
+                          placeholder="Irsand"
+                          className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-base text-slate-900 focus:border-blue-600 focus:outline-none"
+                        />
+                      </div>
+
+                      <div>
+                        <label className="mb-1.5 block text-xs font-bold text-slate-700">
+                          Username Login
+                        </label>
+                        <input
+                          type="text"
+                          required
+                          minLength={3}
+                          value={profUsername}
+                          onChange={(e) => setProfUsername(e.target.value)}
+                          placeholder="irsand"
+                          className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-base text-slate-900 focus:border-blue-600 focus:outline-none"
+                        />
+                      </div>
+                    </div>
+
+                    <div>
+                      <label className="mb-1.5 block text-xs font-bold text-slate-700">
+                        Nama Toko / Brand
+                      </label>
+                      <div className="relative">
+                        <Store className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-slate-400" />
+                        <input
+                          type="text"
+                          required
+                          value={profStoreName}
+                          onChange={(e) => setProfStoreName(e.target.value)}
+                          placeholder="IRSAND GADGET"
+                          className="w-full rounded-xl border border-slate-300 bg-white py-2.5 pr-4 pl-10 text-base font-bold text-slate-900 focus:border-blue-600 focus:outline-none"
+                        />
+                      </div>
+                    </div>
+
+                    <div className="grid gap-4 sm:grid-cols-2">
+                      <div>
+                        <label className="mb-1.5 block text-xs font-bold text-slate-700">
+                          WhatsApp Toko (Format 628...)
+                        </label>
+                        <input
+                          type="tel"
+                          value={profWhatsapp}
+                          onChange={(e) => setProfWhatsapp(e.target.value)}
+                          placeholder="6281234567890"
+                          className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-base text-slate-900 focus:border-blue-600 focus:outline-none"
+                        />
+                      </div>
+
+                      <div>
+                        <label className="mb-1.5 block text-xs font-bold text-slate-700">
+                          Username Instagram
+                        </label>
+                        <input
+                          type="text"
+                          value={profInstagram}
+                          onChange={(e) => setProfInstagram(e.target.value)}
+                          placeholder="@irsand.gadget"
+                          className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-base text-slate-900 focus:border-blue-600 focus:outline-none"
+                        />
+                      </div>
+                    </div>
+
+                    <div className="flex justify-end pt-2">
+                      <button
+                        type="submit"
+                        disabled={savingProfile}
+                        className="rounded-xl bg-blue-600 px-5 py-2.5 text-xs font-bold text-white shadow-sm shadow-blue-600/20 transition hover:bg-blue-700 disabled:opacity-60"
+                      >
+                        {savingProfile ? 'Menyimpan...' : 'Simpan Profil'}
+                      </button>
+                    </div>
+                  </form>
+                </section>
+
+                {/* Kanan: Ganti Password & Logout */}
+                <div className="space-y-6 lg:col-span-5">
+                  <section className="rounded-3xl border border-slate-200/70 bg-white p-5 shadow-2xs sm:p-6">
+                    <div className="flex items-center gap-3 border-b border-slate-100 pb-4">
+                      <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-blue-50 text-blue-600">
+                        <KeyRound className="h-5 w-5" />
+                      </div>
+                      <div>
+                        <h2 className="text-base font-extrabold text-slate-900">
+                          Ganti Password Login
+                        </h2>
+                        <p className="text-xs text-slate-400">
+                          Tersimpan terenkripsi di NeonDB
+                        </p>
+                      </div>
+                    </div>
+
+                    {passwordError && (
+                      <div className="mt-4 flex items-center gap-2 rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-xs font-semibold text-rose-700">
+                        <AlertCircle className="h-4 w-4 shrink-0" />
+                        <span>{passwordError}</span>
+                      </div>
+                    )}
+
+                    <form
+                      onSubmit={handleChangePassword}
+                      className="mt-4 space-y-3.5"
+                    >
+                      <div>
+                        <label className="mb-1 block text-xs font-bold text-slate-700">
+                          Password Lama
+                        </label>
+                        <div className="relative">
+                          <input
+                            type={showPasswords ? 'text' : 'password'}
+                            required
+                            value={currentPassword}
+                            onChange={(e) => setCurrentPassword(e.target.value)}
+                            placeholder="Masukkan password saat ini"
+                            className="w-full rounded-xl border border-slate-300 bg-white py-2.5 pr-10 pl-3.5 text-base text-slate-900 focus:border-blue-600 focus:outline-none"
+                          />
+                          <button
+                            type="button"
+                            onClick={() => setShowPasswords(!showPasswords)}
+                            className="absolute top-1/2 right-3 -translate-y-1/2 p-1 text-slate-400 hover:text-blue-600"
+                          >
+                            {showPasswords ? (
+                              <EyeOff className="h-4 w-4" />
+                            ) : (
+                              <Eye className="h-4 w-4" />
+                            )}
+                          </button>
+                        </div>
+                      </div>
+
+                      <div>
+                        <label className="mb-1 block text-xs font-bold text-slate-700">
+                          Password Baru (Minimal 6 karakter)
+                        </label>
+                        <input
+                          type={showPasswords ? 'text' : 'password'}
+                          required
+                          minLength={6}
+                          value={newPassword}
+                          onChange={(e) => setNewPassword(e.target.value)}
+                          placeholder="Password baru"
+                          className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-base text-slate-900 focus:border-blue-600 focus:outline-none"
+                        />
+                      </div>
+
+                      <div>
+                        <label className="mb-1 block text-xs font-bold text-slate-700">
+                          Konfirmasi Password Baru
+                        </label>
+                        <input
+                          type={showPasswords ? 'text' : 'password'}
+                          required
+                          minLength={6}
+                          value={confirmPassword}
+                          onChange={(e) => setConfirmPassword(e.target.value)}
+                          placeholder="Ulangi password baru"
+                          className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-base text-slate-900 focus:border-blue-600 focus:outline-none"
+                        />
+                      </div>
+
+                      <button
+                        type="submit"
+                        disabled={savingPassword}
+                        className="mt-1 w-full rounded-xl bg-slate-900 py-3 text-xs font-bold text-white shadow-sm transition hover:bg-blue-600 disabled:opacity-60"
+                      >
+                        {savingPassword
+                          ? 'Memperbarui Password...'
+                          : 'Update Password Baru'}
+                      </button>
+                    </form>
+                  </section>
+
+                  {/* Tombol Logout Cepat (Sangat berguna saat akses dari HP) */}
+                  <section className="rounded-3xl border border-rose-100 bg-white p-5 shadow-2xs">
+                    <div className="flex items-center justify-between gap-3">
+                      <div>
+                        <p className="text-xs font-extrabold text-slate-900">
+                          Sesi Login Aktif
+                        </p>
+                        <p className="mt-0.5 text-[11px] text-slate-400">
+                          Keluar dari akun admin di perangkat ini
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={handleLogout}
+                        className="inline-flex items-center gap-1.5 rounded-xl bg-rose-50 px-4 py-2.5 text-xs font-bold text-rose-600 transition hover:bg-rose-600 hover:text-white"
+                      >
+                        <LogOut className="h-3.5 w-3.5" />
+                        <span>Logout</span>
+                      </button>
+                    </div>
+                  </section>
+                </div>
+              </div>
+            )}
           </main>
 
           {/* BOTTOM NAVIGATION BAR KHUSUS HP */}
-          <nav className="no-print fixed right-0 bottom-0 left-0 z-30 flex items-center justify-around border-t border-slate-200/90 bg-white/95 px-2 py-2 backdrop-blur lg:hidden">
+          <nav className="no-print fixed right-0 bottom-0 left-0 z-30 flex items-center justify-around border-t border-slate-200/90 bg-white/95 px-1 py-2 backdrop-blur lg:hidden">
             {navItems.map((item) => {
               const active = activeNav === item.id;
               return (
@@ -1472,7 +1831,7 @@ export default function AdminDashboardClient({
                   key={item.id}
                   type="button"
                   onClick={() => setActiveNav(item.id)}
-                  className={`flex flex-col items-center gap-1 rounded-xl px-3 py-1.5 text-[11px] font-bold transition ${
+                  className={`flex flex-col items-center gap-1 rounded-xl px-2.5 py-1.5 text-[10px] font-bold transition ${
                     active ? 'text-blue-600' : 'text-slate-400 hover:text-slate-700'
                   }`}
                 >
@@ -1489,7 +1848,7 @@ export default function AdminDashboardClient({
                   ? openNewInvoiceModal()
                   : openAddModal('IN')
               }
-              className="flex flex-col items-center gap-1 rounded-xl bg-blue-600 px-3.5 py-1.5 text-[11px] font-bold text-white shadow-sm"
+              className="flex flex-col items-center gap-1 rounded-xl bg-blue-600 px-3 py-1.5 text-[10px] font-bold text-white shadow-sm"
             >
               <Plus className="h-4 w-4" />
               <span>{activeNav === 'invoice' ? 'Nota' : 'Catat'}</span>
@@ -2045,7 +2404,7 @@ export default function AdminDashboardClient({
                   </div>
                 </div>
 
-                {/* Kolom Pengisian Tanda Tangan Digital (Opsional / Bisa diisi saat COD) */}
+                {/* Kolom Pengisian Tanda Tangan Digital */}
                 <div className="rounded-2xl border border-slate-200 bg-slate-50/70 p-3.5 sm:p-4">
                   <p className="mb-2.5 text-xs font-extrabold text-slate-800">
                     Tanda Tangan Digital (Bisa diisi sekarang atau nanti saat
@@ -2058,7 +2417,7 @@ export default function AdminDashboardClient({
                       onChange={setBuyerSignature}
                     />
                     <SignaturePad
-                      label="Tanda Tangan Admin (IRSAND GADGET)"
+                      label={`Tanda Tangan Admin (${profile.store_name})`}
                       value={sellerSignature}
                       onChange={setSellerSignature}
                     />
@@ -2120,9 +2479,7 @@ export default function AdminDashboardClient({
       {/* ================= MODAL PREVIEW, TTD COD & CETAK PDF (A4 / A5) ================= */}
       {previewInvoice && (
         <div className="fixed inset-0 z-50 flex flex-col items-center overflow-y-auto bg-slate-900/60 p-3 backdrop-blur-xs sm:p-4 print:static print:inset-auto print:block print:bg-white print:p-0">
-          {/* Action Toolbar Atas */}
           <div className="mb-3 flex w-full max-w-3xl flex-wrap items-center justify-between gap-2 rounded-2xl bg-white px-4 py-3 shadow-xl sm:px-5 print:hidden">
-            {/* Kiri: Pilihan Kertas A4 / A5 */}
             <div className="flex items-center gap-2">
               <span className="hidden text-xs font-bold text-slate-500 sm:inline">
                 Ukuran Kertas:
@@ -2145,7 +2502,6 @@ export default function AdminDashboardClient({
               </div>
             </div>
 
-            {/* Kanan: TTD COD + Kirim WA + Cetak PDF + Tutup */}
             <div className="flex flex-wrap items-center gap-2">
               <button
                 type="button"
@@ -2185,7 +2541,6 @@ export default function AdminDashboardClient({
             </div>
           </div>
 
-          {/* KERTAS NOTA / INVOICE IRSAND GADGET (Menyesuaikan A4 atau A5) */}
           <div
             id="printable-invoice"
             className={`w-full rounded-3xl border border-slate-200 bg-white text-slate-900 shadow-2xl print:max-w-none print:rounded-none print:border-0 print:shadow-none ${
@@ -2217,13 +2572,13 @@ export default function AdminDashboardClient({
                       isA5 ? 'text-xs' : 'text-xs sm:text-sm'
                     }`}
                   >
-                    IRSAND GADGET
+                    {profile.store_name}
                   </p>
                   <p className="text-[11px] font-semibold text-blue-600">
                     Jual Beli & Tukar Tambah Smartphone
                   </p>
                   <p className="text-[10px] text-slate-500">
-                    Instagram: @irsand.gadget
+                    Instagram: {profile.instagram_handle}
                   </p>
                 </div>
               </div>
@@ -2245,7 +2600,6 @@ export default function AdminDashboardClient({
               </div>
             </div>
 
-            {/* Info Pembeli & Pembayaran */}
             <div
               className={`grid gap-3 rounded-2xl bg-slate-50/90 sm:grid-cols-2 ${
                 isA5 ? 'mt-3 p-3' : 'mt-4 p-4'
@@ -2288,7 +2642,6 @@ export default function AdminDashboardClient({
               </div>
             </div>
 
-            {/* Tabel Item Unit HP */}
             <div className={`overflow-x-auto ${isA5 ? 'mt-3' : 'mt-4'}`}>
               <table className="w-full border-collapse text-left">
                 <thead>
@@ -2355,7 +2708,6 @@ export default function AdminDashboardClient({
               </table>
             </div>
 
-            {/* Total Pembayaran */}
             <div
               className={`flex justify-end border-t-2 border-slate-200 ${
                 isA5 ? 'mt-3 pt-2.5' : 'mt-4 pt-3'
@@ -2381,7 +2733,6 @@ export default function AdminDashboardClient({
               </div>
             </div>
 
-            {/* Catatan & Tanda Tangan Digital */}
             <div
               className={`grid gap-4 border-t border-slate-100 sm:grid-cols-12 ${
                 isA5 ? 'mt-4 pt-3' : 'mt-6 pt-4'
@@ -2398,7 +2749,6 @@ export default function AdminDashboardClient({
               </div>
 
               <div className="flex justify-between gap-4 text-center text-xs sm:col-span-6 sm:justify-end">
-                {/* Kolom Tanda Tangan Pembeli */}
                 <div className="w-32">
                   <p className="text-slate-400">Pembeli,</p>
                   <div
@@ -2427,7 +2777,6 @@ export default function AdminDashboardClient({
                   </p>
                 </div>
 
-                {/* Kolom Tanda Tangan Admin */}
                 <div className="w-32">
                   <p className="text-slate-400">Hormat Kami,</p>
                   <div
@@ -2444,7 +2793,7 @@ export default function AdminDashboardClient({
                     )}
                   </div>
                   <p className="border-t border-slate-300 px-2 pt-1 font-bold text-blue-600">
-                    IRSAND GADGET
+                    {profile.store_name}
                   </p>
                 </div>
               </div>
@@ -2483,7 +2832,7 @@ export default function AdminDashboardClient({
               />
 
               <SignaturePad
-                label="Tanda Tangan Admin (IRSAND GADGET)"
+                label={`Tanda Tangan Admin (${profile.store_name})`}
                 value={codSellerSig}
                 onChange={setCodSellerSig}
               />

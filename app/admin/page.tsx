@@ -2,11 +2,16 @@ import { Suspense } from 'react';
 import { cookies } from 'next/headers';
 import { redirect } from 'next/navigation';
 import { sql } from '../../lib/db';
-import { COOKIE_NAME, verifySessionToken } from '../../lib/auth';
+import {
+  COOKIE_NAME,
+  ensureAdminUser,
+  verifySessionToken,
+} from '../../lib/auth';
 import AdminDashboardClient, {
   TransactionItem,
   InvoiceRecord,
   InvoiceProductItem,
+  AdminProfileData,
 } from './AdminDashboardClient';
 
 function formatDateISO(val: unknown): string {
@@ -39,6 +44,8 @@ async function AdminContent() {
     redirect('/login');
   }
 
+  await ensureAdminUser();
+
   await sql`
     ALTER TABLE invoices
     ADD COLUMN IF NOT EXISTS payment_method VARCHAR(30) DEFAULT 'TRANSFER',
@@ -46,7 +53,7 @@ async function AdminContent() {
     ADD COLUMN IF NOT EXISTS seller_signature TEXT
   `;
 
-  const [txRows, invoiceRows, itemRows] = await Promise.all([
+  const [txRows, invoiceRows, itemRows, adminRows] = await Promise.all([
     sql`
       SELECT id, type, category, title, imei, amount, payment_method, notes, transaction_date
       FROM transactions
@@ -61,6 +68,12 @@ async function AdminContent() {
       SELECT id, invoice_id, item_name, imei_sn, condition, warranty, qty, price
       FROM invoice_items
       ORDER BY id ASC
+    `,
+    sql`
+      SELECT username, display_name, store_name, whatsapp_number, instagram_handle
+      FROM admin_users
+      ORDER BY id ASC
+      LIMIT 1
     `,
   ]);
 
@@ -111,11 +124,26 @@ async function AdminContent() {
     };
   });
 
+  const adminRow = adminRows[0];
+  const initialProfile: AdminProfileData = {
+    username: adminRow ? String(adminRow.username) : session.username,
+    display_name: adminRow ? String(adminRow.display_name || 'Irsand') : 'Irsand',
+    store_name: adminRow
+      ? String(adminRow.store_name || 'IRSAND GADGET')
+      : 'IRSAND GADGET',
+    whatsapp_number: adminRow
+      ? String(adminRow.whatsapp_number || '6281234567890')
+      : '6281234567890',
+    instagram_handle: adminRow
+      ? String(adminRow.instagram_handle || '@irsand.gadget')
+      : '@irsand.gadget',
+  };
+
   return (
     <AdminDashboardClient
       initialTransactions={initialTransactions}
       initialInvoices={initialInvoices}
-      adminName={session.username}
+      initialProfile={initialProfile}
     />
   );
 }
