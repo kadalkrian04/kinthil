@@ -1,3 +1,4 @@
+import { Suspense } from 'react';
 import { cookies } from 'next/headers';
 import { redirect } from 'next/navigation';
 import { sql } from '../../lib/db';
@@ -6,9 +7,7 @@ import AdminDashboardClient, {
   TransactionItem,
 } from './AdminDashboardClient';
 
-export const dynamic = 'force-dynamic';
-
-export default async function AdminPage() {
+async function AdminContent() {
   const cookieStore = await cookies();
   const token = cookieStore.get(COOKIE_NAME)?.value;
   const session = verifySessionToken(token);
@@ -40,5 +39,19 @@ export default async function AdminPage() {
       initialTransactions={initialTransactions}
       adminName={session.username}
     />
+  );
+}
+
+export default function AdminPage() {
+  return (
+    <Suspense
+      fallback={
+        <div className="flex min-h-screen items-center justify-center bg-[#f5f8fd] text-sm font-semibold text-blue-600">
+          Memuat Dashboard Admin...
+        </div>
+      }
+    >
+      <AdminContent />
+    </Suspense>
   );
 }
