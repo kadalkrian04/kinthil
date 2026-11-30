@@ -5,6 +5,8 @@ import { sql } from '../../lib/db';
 import { COOKIE_NAME, verifySessionToken } from '../../lib/auth';
 import AdminDashboardClient, {
   TransactionItem,
+  InvoiceRecord,
+  InvoiceProductItem,
 } from './AdminDashboardClient';
 
 async function AdminContent() {
@@ -16,13 +18,31 @@ async function AdminContent() {
     redirect('/login');
   }
 
-  const rows = await sql`
-    SELECT id, type, category, title, imei, amount, payment_method, notes, transaction_date
-    FROM transactions
-    ORDER BY transaction_date DESC, id DESC
+  // Pastikan kolom payment_method ada di invoices
+  await sql`
+    ALTER TABLE invoices
+    ADD COLUMN IF NOT EXISTS payment_method VARCHAR(30) DEFAULT 'TRANSFER'
   `;
 
-  const initialTransactions: TransactionItem[] = rows.map((r) => ({
+  const [txRows, invoiceRows, itemRows] = await Promise.all([
+    sql`
+      SELECT id, type, category, title, imei, amount, payment_method, notes, transaction_date
+      FROM transactions
+      ORDER BY transaction_date DESC, id DESC
+    `,
+    sql`
+      SELECT id, invoice_number, customer_name, customer_phone, payment_method, status, total_amount, notes, invoice_date
+      FROM invoices
+      ORDER BY invoice_date DESC, id DESC
+    `,
+    sql`
+      SELECT id, invoice_id, item_name, imei_sn, condition, warranty, qty, price
+      FROM invoice_items
+      ORDER BY id ASC
+    `,
+  ]);
+
+  const initialTransactions: TransactionItem[] = txRows.map((r) => ({
     id: Number(r.id),
     type: r.type as 'IN' | 'OUT',
     category: String(r.category),
@@ -34,9 +54,43 @@ async function AdminContent() {
     transaction_date: String(r.transaction_date).slice(0, 10),
   }));
 
+  const itemsByInvoice = new Map<number, InvoiceProductItem[]>();
+  for (const r of itemRows) {
+    const invId = Number(r.invoice_id);
+    const list = itemsByInvoice.get(invId) || [];
+    list.push({
+      id: Number(r.id),
+      invoice_id: invId,
+      item_name: String(r.item_name),
+      imei_sn: r.imei_sn ? String(r.imei_sn) : null,
+      condition: String(r.condition || 'SECOND'),
+      warranty: String(r.warranty || '7 Hari'),
+      qty: Number(r.qty),
+      price: Number(r.price),
+    });
+    itemsByInvoice.set(invId, list);
+  }
+
+  const initialInvoices: InvoiceRecord[] = invoiceRows.map((r) => {
+    const id = Number(r.id);
+    return {
+      id,
+      invoice_number: String(r.invoice_number),
+      customer_name: String(r.customer_name),
+      customer_phone: r.customer_phone ? String(r.customer_phone) : null,
+      payment_method: String(r.payment_method || 'TRANSFER'),
+      status: String(r.status || 'LUNAS'),
+      total_amount: Number(r.total_amount),
+      notes: r.notes ? String(r.notes) : null,
+      invoice_date: String(r.invoice_date).slice(0, 10),
+      items: itemsByInvoice.get(id) || [],
+    };
+  });
+
   return (
     <AdminDashboardClient
       initialTransactions={initialTransactions}
+      initialInvoices={initialInvoices}
       adminName={session.username}
     />
   );

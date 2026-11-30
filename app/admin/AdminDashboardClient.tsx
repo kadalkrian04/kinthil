@@ -23,6 +23,8 @@ import {
   Menu,
   FileSpreadsheet,
   Printer,
+  MessageCircle,
+  ShieldCheck,
 } from 'lucide-react';
 
 export interface TransactionItem {
@@ -35,6 +37,30 @@ export interface TransactionItem {
   payment_method: string;
   notes: string | null;
   transaction_date: string;
+}
+
+export interface InvoiceProductItem {
+  id?: number;
+  invoice_id?: number;
+  item_name: string;
+  imei_sn: string | null;
+  condition: string;
+  warranty: string;
+  qty: number;
+  price: number;
+}
+
+export interface InvoiceRecord {
+  id: number;
+  invoice_number: string;
+  customer_name: string;
+  customer_phone: string | null;
+  payment_method: string;
+  status: string;
+  total_amount: number;
+  notes: string | null;
+  invoice_date: string;
+  items: InvoiceProductItem[];
 }
 
 const IN_CATEGORIES = [
@@ -62,6 +88,15 @@ function formatRupiah(angka: number) {
   }).format(angka);
 }
 
+function generateInvoiceNo(count: number) {
+  const now = new Date();
+  const y = now.getFullYear();
+  const m = String(now.getMonth() + 1).padStart(2, '0');
+  const d = String(now.getDate()).padStart(2, '0');
+  const seq = String(count + 1).padStart(3, '0');
+  return `INV-IG-${y}${m}${d}-${seq}`;
+}
+
 type NavTab = 'dashboard' | 'reports' | 'invoice';
 type PeriodOption = '1M' | '3M' | '6M' | 'ALL';
 
@@ -85,16 +120,20 @@ function getCutoffDateString(period: PeriodOption): string | null {
 
 export default function AdminDashboardClient({
   initialTransactions,
+  initialInvoices,
   adminName,
 }: {
   initialTransactions: TransactionItem[];
+  initialInvoices: InvoiceRecord[];
   adminName: string;
 }) {
   const router = useRouter();
   const [activeNav, setActiveNav] = useState<NavTab>('dashboard');
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+
   const [transactions, setTransactions] =
     useState<TransactionItem[]>(initialTransactions);
+  const [invoices, setInvoices] = useState<InvoiceRecord[]>(initialInvoices);
 
   // Dashboard Filters
   const [searchQuery, setSearchQuery] = useState('');
@@ -105,7 +144,7 @@ export default function AdminDashboardClient({
   const [reportPeriod, setReportPeriod] = useState<PeriodOption>('1M');
   const [reportFlowFilter, setReportFlowFilter] = useState<'ALL' | 'IN' | 'OUT'>('ALL');
 
-  // Modal Tambah Transaksi
+  // Modal Tambah Transaksi Kas
   const [isAddOpen, setIsAddOpen] = useState(false);
   const [type, setType] = useState<'IN' | 'OUT'>('IN');
   const [category, setCategory] = useState(IN_CATEGORIES[0]);
@@ -119,9 +158,56 @@ export default function AdminDashboardClient({
   const [notes, setNotes] = useState('');
   const [saving, setSaving] = useState(false);
 
-  // Modal Detail Transaksi
+  // Modal Detail Transaksi Kas
   const [selectedTx, setSelectedTx] = useState<TransactionItem | null>(null);
+
+  // Invoice States
+  const [invoiceSearch, setInvoiceSearch] = useState('');
+  const [isCreateInvoiceOpen, setIsCreateInvoiceOpen] = useState(false);
+  const [invNumber, setInvNumber] = useState(() =>
+    generateInvoiceNo(initialInvoices.length)
+  );
+  const [invDate, setInvDate] = useState(() =>
+    new Date().toISOString().slice(0, 10)
+  );
+  const [customerName, setCustomerName] = useState('');
+  const [customerPhone, setCustomerPhone] = useState('');
+  const [invPaymentMethod, setInvPaymentMethod] = useState('TRANSFER');
+  const [invStatus, setInvStatus] = useState('LUNAS');
+  const [invNotes, setInvNotes] = useState(
+    'Garansi toko berlaku jika segel utuh dan bukan kerusakan akibat pemakaian (jatuh / terkena cairan).'
+  );
+  const [autoRecordCash, setAutoRecordCash] = useState(true);
+  const [invItems, setInvItems] = useState<
+    {
+      item_name: string;
+      imei_sn: string;
+      condition: string;
+      warranty: string;
+      qty: number;
+      price: string;
+    }[]
+  >([
+    {
+      item_name: '',
+      imei_sn: '',
+      condition: 'SECOND',
+      warranty: '7 Hari',
+      qty: 1,
+      price: '',
+    },
+  ]);
+  const [savingInvoice, setSavingInvoice] = useState(false);
+  const [previewInvoice, setPreviewInvoice] = useState<InvoiceRecord | null>(
+    null
+  );
+
   const [toast, setToast] = useState('');
+
+  function showToast(msg: string) {
+    setToast(msg);
+    setTimeout(() => setToast(''), 3500);
+  }
 
   function openAddModal(defaultType: 'IN' | 'OUT' = 'IN') {
     setType(defaultType);
@@ -137,6 +223,67 @@ export default function AdminDashboardClient({
     setType(newType);
     setCategory(newType === 'IN' ? IN_CATEGORIES[0] : OUT_CATEGORIES[0]);
   }
+
+  function openNewInvoiceModal() {
+    setInvNumber(generateInvoiceNo(invoices.length));
+    setInvDate(new Date().toISOString().slice(0, 10));
+    setCustomerName('');
+    setCustomerPhone('');
+    setInvPaymentMethod('TRANSFER');
+    setInvStatus('LUNAS');
+    setInvNotes(
+      'Garansi toko berlaku jika segel utuh dan bukan kerusakan akibat pemakaian (jatuh / terkena cairan).'
+    );
+    setAutoRecordCash(true);
+    setInvItems([
+      {
+        item_name: '',
+        imei_sn: '',
+        condition: 'SECOND',
+        warranty: '7 Hari',
+        qty: 1,
+        price: '',
+      },
+    ]);
+    setIsCreateInvoiceOpen(true);
+  }
+
+  function addInvoiceItemRow() {
+    setInvItems((prev) => [
+      ...prev,
+      {
+        item_name: '',
+        imei_sn: '',
+        condition: 'SECOND',
+        warranty: '7 Hari',
+        qty: 1,
+        price: '',
+      },
+    ]);
+  }
+
+  function removeInvoiceItemRow(index: number) {
+    if (invItems.length <= 1) return;
+    setInvItems((prev) => prev.filter((_, idx) => idx !== index));
+  }
+
+  function updateInvoiceItemRow(
+    index: number,
+    field: keyof (typeof invItems)[number],
+    value: string | number
+  ) {
+    setInvItems((prev) =>
+      prev.map((row, idx) => (idx === index ? { ...row, [field]: value } : row))
+    );
+  }
+
+  const draftInvoiceTotal = useMemo(() => {
+    return invItems.reduce((sum, item) => {
+      const priceNum = Number(String(item.price).replace(/\D/g, '')) || 0;
+      const qtyNum = Number(item.qty) || 1;
+      return sum + priceNum * qtyNum;
+    }, 0);
+  }, [invItems]);
 
   // Ringkasan Keseluruhan untuk Dashboard
   const summary = useMemo(() => {
@@ -217,6 +364,23 @@ export default function AdminDashboardClient({
     return periodTransactions.filter((t) => t.type === reportFlowFilter);
   }, [periodTransactions, reportFlowFilter]);
 
+  // Filter Daftar Invoice
+  const filteredInvoices = useMemo(() => {
+    if (!invoiceSearch.trim()) return invoices;
+    const q = invoiceSearch.toLowerCase();
+    return invoices.filter(
+      (inv) =>
+        inv.invoice_number.toLowerCase().includes(q) ||
+        inv.customer_name.toLowerCase().includes(q) ||
+        (inv.customer_phone || '').toLowerCase().includes(q) ||
+        inv.items.some(
+          (i) =>
+            i.item_name.toLowerCase().includes(q) ||
+            (i.imei_sn || '').toLowerCase().includes(q)
+        )
+    );
+  }, [invoices, invoiceSearch]);
+
   // Export Laporan ke Excel (CSV)
   function handleExportCSV() {
     const headers = [
@@ -258,7 +422,6 @@ export default function AdminDashboardClient({
     URL.revokeObjectURL(url);
   }
 
-  // Export Laporan ke PDF (Print Browser)
   function handleExportPDF() {
     window.print();
   }
@@ -289,8 +452,7 @@ export default function AdminDashboardClient({
       if (res.ok && data.transaction) {
         setTransactions((prev) => [data.transaction, ...prev]);
         setIsAddOpen(false);
-        setToast('Transaksi berhasil dicatat ke database!');
-        setTimeout(() => setToast(''), 3000);
+        showToast('Transaksi berhasil dicatat ke database!');
       } else {
         alert(data.error || 'Gagal menyimpan transaksi.');
       }
@@ -301,7 +463,7 @@ export default function AdminDashboardClient({
     }
   }
 
-  async function handleDelete(id: number) {
+  async function handleDeleteTransaction(id: number) {
     if (!confirm('Hapus catatan transaksi ini dari database?')) return;
     try {
       const res = await fetch(`/api/transactions?id=${id}`, {
@@ -314,6 +476,104 @@ export default function AdminDashboardClient({
     } catch {
       alert('Gagal menghapus data.');
     }
+  }
+
+  async function handleCreateInvoice(e: React.FormEvent) {
+    e.preventDefault();
+    if (!customerName.trim()) return;
+
+    const preparedItems = invItems
+      .map((item) => ({
+        item_name: item.item_name.trim(),
+        imei_sn: item.imei_sn.trim(),
+        condition: item.condition,
+        warranty: item.warranty,
+        qty: Number(item.qty) || 1,
+        price: Number(String(item.price).replace(/\D/g, '')) || 0,
+      }))
+      .filter((item) => item.item_name && item.price > 0);
+
+    if (preparedItems.length === 0) {
+      alert('Isi minimal 1 nama unit HP dan harganya.');
+      return;
+    }
+
+    setSavingInvoice(true);
+    try {
+      const res = await fetch('/api/invoices', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          invoice_number: invNumber,
+          customer_name: customerName.trim(),
+          customer_phone: customerPhone.trim(),
+          payment_method: invPaymentMethod,
+          status: invStatus,
+          notes: invNotes.trim(),
+          invoice_date: invDate,
+          items: preparedItems,
+          auto_record_cash: autoRecordCash,
+        }),
+      });
+
+      const data = await res.json();
+      if (res.ok && data.invoice) {
+        setInvoices((prev) => [data.invoice, ...prev]);
+        if (data.transaction) {
+          setTransactions((prev) => [data.transaction, ...prev]);
+        }
+        setIsCreateInvoiceOpen(false);
+        setPreviewInvoice(data.invoice);
+        showToast(
+          data.transaction
+            ? 'Invoice dibuat & otomatis masuk ke laporan kas!'
+            : 'Invoice berhasil dibuat!'
+        );
+      } else {
+        alert(data.error || 'Gagal membuat invoice.');
+      }
+    } catch {
+      alert('Terjadi kesalahan jaringan.');
+    } finally {
+      setSavingInvoice(false);
+    }
+  }
+
+  async function handleDeleteInvoice(id: number) {
+    if (!confirm('Hapus invoice ini secara permanen?')) return;
+    try {
+      const res = await fetch(`/api/invoices?id=${id}`, {
+        method: 'DELETE',
+      });
+      if (res.ok) {
+        setInvoices((prev) => prev.filter((inv) => inv.id !== id));
+        if (previewInvoice?.id === id) setPreviewInvoice(null);
+      }
+    } catch {
+      alert('Gagal menghapus invoice.');
+    }
+  }
+
+  function buildCustomerWaLink(inv: InvoiceRecord) {
+    const rawPhone = (inv.customer_phone || '').replace(/\D/g, '');
+    const formattedPhone = rawPhone.startsWith('0')
+      ? '62' + rawPhone.slice(1)
+      : rawPhone;
+
+    const itemLines = inv.items
+      .map(
+        (it, idx) =>
+          `${idx + 1}. ${it.item_name}${it.imei_sn ? ` (IMEI: ${it.imei_sn})` : ''} - ${formatRupiah(it.price * it.qty)}`
+      )
+      .join('\n');
+
+    const text = encodeURIComponent(
+      `Halo Kak ${inv.customer_name},\nTerima kasih telah berbelanja di *IRSAND GADGET*.\n\n*Detail Invoice:*\nNo: ${inv.invoice_number}\nTanggal: ${inv.invoice_date}\nStatus: ${inv.status}\n\n*Unit:*\n${itemLines}\n\n*Total: ${formatRupiah(inv.total_amount)}*\n\nSimpan pesan ini sebagai bukti pembelian & garansi toko ya Kak.`
+    );
+
+    return formattedPhone
+      ? `https://wa.me/${formattedPhone}?text=${text}`
+      : `https://wa.me/?text=${text}`;
   }
 
   async function handleLogout() {
@@ -341,912 +601,1610 @@ export default function AdminDashboardClient({
   ];
 
   return (
-    <div className="flex min-h-screen bg-[#f5f8fd] text-slate-900">
-      {/* Print Styles untuk Export PDF rapi */}
-      <style>{`
-        @media print {
-          .no-print { display: none !important; }
-          body { background: #ffffff !important; }
-          .print-area { box-shadow: none !important; border: 1px solid #e2e8f0 !important; }
-        }
-      `}</style>
-
-      {/* Overlay Mobile Sidebar */}
-      {mobileMenuOpen && (
-        <div
-          onClick={() => setMobileMenuOpen(false)}
-          className="no-print fixed inset-0 z-40 bg-slate-900/40 backdrop-blur-xs lg:hidden"
-        />
-      )}
-
-      {/* SIDEBAR KIRI */}
-      <aside
-        className={`no-print fixed inset-y-0 left-0 z-50 flex w-64 flex-col border-r border-slate-200/80 bg-white transition-transform duration-200 lg:static lg:translate-x-0 ${
-          mobileMenuOpen ? 'translate-x-0' : '-translate-x-full'
+    <>
+      <div
+        className={`flex min-h-screen bg-[#f5f8fd] text-slate-900 ${
+          previewInvoice ? 'print:hidden' : ''
         }`}
       >
-        {/* Brand Header */}
-        <div className="flex items-center gap-3 px-6 py-6">
-          <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-gradient-to-br from-blue-600 to-sky-500 text-white shadow-md shadow-blue-600/20">
-            <Smartphone className="h-5 w-5" />
-          </div>
-          <div>
-            <p className="text-sm font-extrabold tracking-tight text-slate-900 uppercase">
-              IRSAND GADGET
-            </p>
-            <p className="text-[11px] font-medium text-slate-400">
-              Management System
-            </p>
-          </div>
-        </div>
+        <style>{`
+          @media print {
+            .no-print { display: none !important; }
+            body { background: #ffffff !important; }
+            .print-area { box-shadow: none !important; border: 1px solid #e2e8f0 !important; }
+          }
+        `}</style>
 
-        {/* Menu Navigasi */}
-        <nav className="flex-1 space-y-1.5 px-4 pt-2">
-          {navItems.map((item) => {
-            const active = activeNav === item.id;
-            return (
-              <button
-                key={item.id}
-                type="button"
-                onClick={() => {
-                  setActiveNav(item.id);
-                  setMobileMenuOpen(false);
-                }}
-                className={`flex w-full items-center gap-3 rounded-xl px-4 py-3 text-xs font-bold transition ${
-                  active
-                    ? 'bg-blue-50 text-blue-600 shadow-2xs'
-                    : 'text-slate-500 hover:bg-slate-50 hover:text-slate-900'
-                }`}
-              >
-                {item.icon}
-                <span>{item.label}</span>
-              </button>
-            );
-          })}
-        </nav>
+        {/* Overlay Mobile Sidebar */}
+        {mobileMenuOpen && (
+          <div
+            onClick={() => setMobileMenuOpen(false)}
+            className="no-print fixed inset-0 z-40 bg-slate-900/40 backdrop-blur-xs lg:hidden"
+          />
+        )}
 
-        {/* Tombol Logout Permanen di Bawah Sidebar */}
-        <div className="border-t border-slate-100 p-4">
-          <button
-            type="button"
-            onClick={handleLogout}
-            className="flex w-full items-center gap-3 rounded-xl px-4 py-3 text-xs font-bold text-rose-600 transition hover:bg-rose-50"
-          >
-            <LogOut className="h-4 w-4" />
-            <span>Logout</span>
-          </button>
-        </div>
-      </aside>
-
-      {/* AREA KONTEN KANAN */}
-      <div className="flex min-w-0 flex-1 flex-col">
-        {/* Top Bar Header */}
-        <header className="no-print sticky top-0 z-30 flex items-center justify-between border-b border-slate-200/70 bg-white/90 px-4 py-4 backdrop-blur sm:px-8">
-          <div className="flex items-center gap-3">
-            <button
-              type="button"
-              onClick={() => setMobileMenuOpen(true)}
-              className="rounded-xl border border-slate-200 p-2 text-slate-600 hover:bg-slate-50 lg:hidden"
-            >
-              <Menu className="h-5 w-5" />
-            </button>
+        {/* SIDEBAR KIRI */}
+        <aside
+          className={`no-print fixed inset-y-0 left-0 z-50 flex w-64 flex-col border-r border-slate-200/80 bg-white transition-transform duration-200 lg:static lg:translate-x-0 ${
+            mobileMenuOpen ? 'translate-x-0' : '-translate-x-full'
+          }`}
+        >
+          <div className="flex items-center gap-3 px-6 py-6">
+            <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-gradient-to-br from-blue-600 to-sky-500 text-white shadow-md shadow-blue-600/20">
+              <Smartphone className="h-5 w-5" />
+            </div>
             <div>
-              <h1 className="text-lg font-extrabold tracking-tight text-slate-900 sm:text-xl">
-                {activeNav === 'dashboard' && 'Dashboard'}
-                {activeNav === 'reports' && 'Financial Reports'}
-                {activeNav === 'invoice' && 'Generator Invoice'}
-              </h1>
-              <p className="hidden text-xs text-slate-400 sm:block">
-                {activeNav === 'reports'
-                  ? 'Laporan gabungan uang masuk & uang keluar per periode'
-                  : 'Ringkasan arus kas dan aktivitas penjualan IRSAND GADGET'}
+              <p className="text-sm font-extrabold tracking-tight text-slate-900 uppercase">
+                IRSAND GADGET
+              </p>
+              <p className="text-[11px] font-medium text-slate-400">
+                Management System
               </p>
             </div>
           </div>
 
-          {/* Kanan Top Bar */}
-          <div className="flex items-center gap-3">
-            <Link
-              href="/"
-              target="_blank"
-              className="hidden items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs font-semibold text-slate-600 transition hover:border-blue-300 hover:text-blue-600 sm:inline-flex"
-            >
-              <span>Lihat Web</span>
-              <ExternalLink className="h-3.5 w-3.5" />
-            </Link>
+          <nav className="flex-1 space-y-1.5 px-4 pt-2">
+            {navItems.map((item) => {
+              const active = activeNav === item.id;
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => {
+                    setActiveNav(item.id);
+                    setMobileMenuOpen(false);
+                  }}
+                  className={`flex w-full items-center gap-3 rounded-xl px-4 py-3 text-xs font-bold transition ${
+                    active
+                      ? 'bg-blue-50 text-blue-600 shadow-2xs'
+                      : 'text-slate-500 hover:bg-slate-50 hover:text-slate-900'
+                  }`}
+                >
+                  {item.icon}
+                  <span>{item.label}</span>
+                </button>
+              );
+            })}
+          </nav>
 
-            <div className="flex items-center gap-2.5 rounded-2xl border border-blue-100 bg-blue-50/60 px-3 py-1.5">
-              <div className="flex h-8 w-8 items-center justify-center rounded-xl bg-blue-600 text-xs font-extrabold text-white uppercase">
-                {adminName.slice(0, 2)}
-              </div>
-              <div className="hidden text-left sm:block">
-                <p className="text-xs font-bold text-slate-900 capitalize">
-                  {adminName}
-                </p>
-                <p className="text-[10px] font-semibold text-blue-600">
-                  IRSAND GADGET
+          <div className="border-t border-slate-100 p-4">
+            <button
+              type="button"
+              onClick={handleLogout}
+              className="flex w-full items-center gap-3 rounded-xl px-4 py-3 text-xs font-bold text-rose-600 transition hover:bg-rose-50"
+            >
+              <LogOut className="h-4 w-4" />
+              <span>Logout</span>
+            </button>
+          </div>
+        </aside>
+
+        {/* AREA KONTEN KANAN */}
+        <div className="flex min-w-0 flex-1 flex-col">
+          {/* Top Bar Header */}
+          <header className="no-print sticky top-0 z-30 flex items-center justify-between border-b border-slate-200/70 bg-white/90 px-4 py-4 backdrop-blur sm:px-8">
+            <div className="flex items-center gap-3">
+              <button
+                type="button"
+                onClick={() => setMobileMenuOpen(true)}
+                className="rounded-xl border border-slate-200 p-2 text-slate-600 hover:bg-slate-50 lg:hidden"
+              >
+                <Menu className="h-5 w-5" />
+              </button>
+              <div>
+                <h1 className="text-lg font-extrabold tracking-tight text-slate-900 sm:text-xl">
+                  {activeNav === 'dashboard' && 'Dashboard'}
+                  {activeNav === 'reports' && 'Financial Reports'}
+                  {activeNav === 'invoice' && 'Invoice & Nota Penjualan'}
+                </h1>
+                <p className="hidden text-xs text-slate-400 sm:block">
+                  {activeNav === 'reports'
+                    ? 'Laporan gabungan uang masuk & uang keluar per periode'
+                    : activeNav === 'invoice'
+                      ? 'Buat dan cetak nota invoice resmi IRSAND GADGET'
+                      : 'Ringkasan arus kas dan aktivitas penjualan IRSAND GADGET'}
                 </p>
               </div>
             </div>
-          </div>
-        </header>
 
-        {/* Toast Notifikasi */}
-        {toast && (
-          <div className="no-print mx-4 mt-4 flex items-center gap-2 rounded-2xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-xs font-bold text-emerald-700 sm:mx-8">
-            <CheckCircle2 className="h-4 w-4 shrink-0" />
-            <span>{toast}</span>
-          </div>
-        )}
+            <div className="flex items-center gap-3">
+              <Link
+                href="/"
+                target="_blank"
+                className="hidden items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs font-semibold text-slate-600 transition hover:border-blue-300 hover:text-blue-600 sm:inline-flex"
+              >
+                <span>Lihat Web</span>
+                <ExternalLink className="h-3.5 w-3.5" />
+              </Link>
 
-        {/* MAIN WORKSPACE */}
-        <main className="flex-1 space-y-6 p-4 sm:p-8">
-          {/* ================= VIEW 1: DASHBOARD ================= */}
-          {activeNav === 'dashboard' && (
-            <>
-              {/* 4 Kartu Statistik Atas */}
-              <section className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-                <div className="flex items-center gap-4 rounded-2xl border border-slate-200/70 bg-white p-5 shadow-2xs">
-                  <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-blue-50 text-blue-600">
-                    <Wallet className="h-6 w-6" />
-                  </div>
-                  <div className="min-w-0">
-                    <p className="text-xs font-medium text-slate-400">
-                      Saldo Kas Bersih
-                    </p>
-                    <p className="mt-0.5 truncate text-lg font-extrabold text-slate-900">
-                      {formatRupiah(summary.balance)}
-                    </p>
-                    <p className="mt-0.5 text-[11px] text-slate-400">
-                      Selisih masuk & keluar
-                    </p>
-                  </div>
+              <div className="flex items-center gap-2.5 rounded-2xl border border-blue-100 bg-blue-50/60 px-3 py-1.5">
+                <div className="flex h-8 w-8 items-center justify-center rounded-xl bg-blue-600 text-xs font-extrabold text-white uppercase">
+                  {adminName.slice(0, 2)}
                 </div>
-
-                <div className="flex items-center gap-4 rounded-2xl border border-slate-200/70 bg-white p-5 shadow-2xs">
-                  <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-emerald-50 text-emerald-600">
-                    <TrendingUp className="h-6 w-6" />
-                  </div>
-                  <div className="min-w-0">
-                    <p className="text-xs font-medium text-slate-400">
-                      Total Uang Masuk
-                    </p>
-                    <p className="mt-0.5 truncate text-lg font-extrabold text-slate-900">
-                      {formatRupiah(summary.totalIn)}
-                    </p>
-                    <p className="mt-0.5 text-[11px] text-slate-400">
-                      Penjualan & pemasukan
-                    </p>
-                  </div>
+                <div className="hidden text-left sm:block">
+                  <p className="text-xs font-bold text-slate-900 capitalize">
+                    {adminName}
+                  </p>
+                  <p className="text-[10px] font-semibold text-blue-600">
+                    IRSAND GADGET
+                  </p>
                 </div>
+              </div>
+            </div>
+          </header>
 
-                <div className="flex items-center gap-4 rounded-2xl border border-slate-200/70 bg-white p-5 shadow-2xs">
-                  <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-rose-50 text-rose-600">
-                    <TrendingDown className="h-6 w-6" />
-                  </div>
-                  <div className="min-w-0">
-                    <p className="text-xs font-medium text-slate-400">
-                      Total Uang Keluar
-                    </p>
-                    <p className="mt-0.5 truncate text-lg font-extrabold text-slate-900">
-                      {formatRupiah(summary.totalOut)}
-                    </p>
-                    <p className="mt-0.5 text-[11px] text-slate-400">
-                      Kulakan & operasional
-                    </p>
-                  </div>
-                </div>
+          {/* Toast Notifikasi */}
+          {toast && (
+            <div className="no-print mx-4 mt-4 flex items-center gap-2 rounded-2xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-xs font-bold text-emerald-700 sm:mx-8">
+              <CheckCircle2 className="h-4 w-4 shrink-0" />
+              <span>{toast}</span>
+            </div>
+          )}
 
-                <div className="flex items-center gap-4 rounded-2xl border border-slate-200/70 bg-white p-5 shadow-2xs">
-                  <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-amber-50 text-amber-500">
-                    <Receipt className="h-6 w-6" />
-                  </div>
-                  <div className="min-w-0">
-                    <p className="text-xs font-medium text-slate-400">
-                      Total Transaksi
-                    </p>
-                    <p className="mt-0.5 text-lg font-extrabold text-slate-900">
-                      {summary.count} Catatan
-                    </p>
-                    <p className="mt-0.5 text-[11px] text-slate-400">
-                      Tersimpan di NeonDB
-                    </p>
-                  </div>
-                </div>
-              </section>
-
-              {/* Tabel Transaksi Terbaru */}
-              <section className="overflow-hidden rounded-3xl border border-slate-200/70 bg-white shadow-2xs">
-                <div className="flex flex-col justify-between gap-4 border-b border-slate-100 p-6 xl:flex-row xl:items-center">
-                  <div>
-                    <h2 className="text-base font-extrabold text-slate-900">
-                      Riwayat Transaksi & Penjualan
-                    </h2>
-                    <p className="mt-0.5 text-xs text-slate-400">
-                      Catat semua uang masuk dan keluar harian toko
-                    </p>
+          {/* MAIN WORKSPACE */}
+          <main className="flex-1 space-y-6 p-4 sm:p-8">
+            {/* ================= VIEW 1: DASHBOARD ================= */}
+            {activeNav === 'dashboard' && (
+              <>
+                <section className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+                  <div className="flex items-center gap-4 rounded-2xl border border-slate-200/70 bg-white p-5 shadow-2xs">
+                    <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-blue-50 text-blue-600">
+                      <Wallet className="h-6 w-6" />
+                    </div>
+                    <div className="min-w-0">
+                      <p className="text-xs font-medium text-slate-400">
+                        Saldo Kas Bersih
+                      </p>
+                      <p className="mt-0.5 truncate text-lg font-extrabold text-slate-900">
+                        {formatRupiah(summary.balance)}
+                      </p>
+                      <p className="mt-0.5 text-[11px] text-slate-400">
+                        Selisih masuk & keluar
+                      </p>
+                    </div>
                   </div>
 
-                  <div className="flex flex-wrap items-center gap-2.5">
-                    <div className="relative min-w-[200px] flex-1 sm:flex-initial">
-                      <Search className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-slate-400" />
-                      <input
-                        type="text"
-                        value={searchQuery}
-                        onChange={(e) => setSearchQuery(e.target.value)}
-                        placeholder="Cari unit HP / IMEI..."
-                        className="w-full rounded-xl border border-slate-200 bg-slate-50/70 py-2 pr-3.5 pl-9 text-base text-slate-900 placeholder:text-slate-400 focus:border-blue-600 focus:bg-white focus:outline-none sm:text-xs"
-                      />
+                  <div className="flex items-center gap-4 rounded-2xl border border-slate-200/70 bg-white p-5 shadow-2xs">
+                    <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-emerald-50 text-emerald-600">
+                      <TrendingUp className="h-6 w-6" />
+                    </div>
+                    <div className="min-w-0">
+                      <p className="text-xs font-medium text-slate-400">
+                        Total Uang Masuk
+                      </p>
+                      <p className="mt-0.5 truncate text-lg font-extrabold text-slate-900">
+                        {formatRupiah(summary.totalIn)}
+                      </p>
+                      <p className="mt-0.5 text-[11px] text-slate-400">
+                        Penjualan & pemasukan
+                      </p>
+                    </div>
+                  </div>
+
+                  <div className="flex items-center gap-4 rounded-2xl border border-slate-200/70 bg-white p-5 shadow-2xs">
+                    <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-rose-50 text-rose-600">
+                      <TrendingDown className="h-6 w-6" />
+                    </div>
+                    <div className="min-w-0">
+                      <p className="text-xs font-medium text-slate-400">
+                        Total Uang Keluar
+                      </p>
+                      <p className="mt-0.5 truncate text-lg font-extrabold text-slate-900">
+                        {formatRupiah(summary.totalOut)}
+                      </p>
+                      <p className="mt-0.5 text-[11px] text-slate-400">
+                        Kulakan & operasional
+                      </p>
+                    </div>
+                  </div>
+
+                  <div className="flex items-center gap-4 rounded-2xl border border-slate-200/70 bg-white p-5 shadow-2xs">
+                    <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-amber-50 text-amber-500">
+                      <Receipt className="h-6 w-6" />
+                    </div>
+                    <div className="min-w-0">
+                      <p className="text-xs font-medium text-slate-400">
+                        Invoice Tercetak
+                      </p>
+                      <p className="mt-0.5 text-lg font-extrabold text-slate-900">
+                        {invoices.length} Nota
+                      </p>
+                      <p className="mt-0.5 text-[11px] text-slate-400">
+                        {summary.count} catatan kas total
+                      </p>
+                    </div>
+                  </div>
+                </section>
+
+                <section className="overflow-hidden rounded-3xl border border-slate-200/70 bg-white shadow-2xs">
+                  <div className="flex flex-col justify-between gap-4 border-b border-slate-100 p-6 xl:flex-row xl:items-center">
+                    <div>
+                      <h2 className="text-base font-extrabold text-slate-900">
+                        Riwayat Transaksi & Penjualan
+                      </h2>
+                      <p className="mt-0.5 text-xs text-slate-400">
+                        Catat semua uang masuk dan keluar harian toko
+                      </p>
                     </div>
 
-                    <select
-                      value={typeFilter}
-                      onChange={(e) =>
-                        setTypeFilter(e.target.value as 'ALL' | 'IN' | 'OUT')
-                      }
-                      className="rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 focus:border-blue-600 focus:outline-none"
-                    >
-                      <option value="ALL">Semua Arus</option>
-                      <option value="IN">Uang Masuk</option>
-                      <option value="OUT">Uang Keluar</option>
-                    </select>
+                    <div className="flex flex-wrap items-center gap-2.5">
+                      <div className="relative min-w-[200px] flex-1 sm:flex-initial">
+                        <Search className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-slate-400" />
+                        <input
+                          type="text"
+                          value={searchQuery}
+                          onChange={(e) => setSearchQuery(e.target.value)}
+                          placeholder="Cari unit HP / IMEI..."
+                          className="w-full rounded-xl border border-slate-200 bg-slate-50/70 py-2 pr-3.5 pl-9 text-base text-slate-900 placeholder:text-slate-400 focus:border-blue-600 focus:bg-white focus:outline-none sm:text-xs"
+                        />
+                      </div>
 
+                      <select
+                        value={typeFilter}
+                        onChange={(e) =>
+                          setTypeFilter(e.target.value as 'ALL' | 'IN' | 'OUT')
+                        }
+                        className="rounded-xl border border-slate-200 bg-white px-3 py-2 text-base font-semibold text-slate-700 focus:border-blue-600 focus:outline-none sm:text-xs"
+                      >
+                        <option value="ALL">Semua Arus</option>
+                        <option value="IN">Uang Masuk</option>
+                        <option value="OUT">Uang Keluar</option>
+                      </select>
+
+                      <select
+                        value={paymentFilter}
+                        onChange={(e) => setPaymentFilter(e.target.value)}
+                        className="rounded-xl border border-slate-200 bg-white px-3 py-2 text-base font-semibold text-slate-700 focus:border-blue-600 focus:outline-none sm:text-xs"
+                      >
+                        <option value="ALL">All Payments</option>
+                        <option value="TRANSFER">Transfer</option>
+                        <option value="CASH">Cash</option>
+                        <option value="QRIS">QRIS</option>
+                      </select>
+
+                      <button
+                        type="button"
+                        onClick={() => openAddModal('IN')}
+                        className="inline-flex items-center gap-1.5 rounded-xl bg-blue-600 px-4 py-2.5 text-xs font-bold text-white shadow-sm shadow-blue-600/20 transition hover:bg-blue-700"
+                      >
+                        <Plus className="h-4 w-4" />
+                        <span>Catat Transaksi</span>
+                      </button>
+                    </div>
+                  </div>
+
+                  <div className="overflow-x-auto">
+                    <table className="w-full border-collapse text-left">
+                      <thead>
+                        <tr className="border-b border-slate-100 bg-slate-50/80 text-[11px] font-bold tracking-wider text-slate-400 uppercase">
+                          <th className="px-6 py-3.5">TANGGAL & REF</th>
+                          <th className="px-6 py-3.5">KATEGORI</th>
+                          <th className="px-6 py-3.5">UNIT HP / IMEI</th>
+                          <th className="px-6 py-3.5">STATUS & METODE</th>
+                          <th className="px-6 py-3.5 text-right">NOMINAL (RP)</th>
+                          <th className="px-6 py-3.5 text-center">ACTION</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-slate-100 text-xs">
+                        {dashboardTransactions.length === 0 ? (
+                          <tr>
+                            <td
+                              colSpan={6}
+                              className="px-6 py-12 text-center text-slate-400"
+                            >
+                              Belum ada data transaksi. Klik{' '}
+                              <span className="font-bold text-blue-600">
+                                + Catat Transaksi
+                              </span>{' '}
+                              untuk mulai mencatat uang masuk atau keluar.
+                            </td>
+                          </tr>
+                        ) : (
+                          dashboardTransactions.map((item) => (
+                            <tr
+                              key={item.id}
+                              className="transition hover:bg-blue-50/30"
+                            >
+                              <td className="px-6 py-4 whitespace-nowrap">
+                                <p className="font-bold text-slate-900">
+                                  TRX-{String(item.id).padStart(4, '0')}
+                                </p>
+                                <p className="mt-0.5 text-[11px] text-slate-400">
+                                  {item.transaction_date}
+                                </p>
+                              </td>
+
+                              <td className="px-6 py-4">
+                                <p className="font-bold text-slate-800">
+                                  {item.category}
+                                </p>
+                                <p className="mt-0.5 line-clamp-1 text-[11px] text-slate-400">
+                                  {item.notes || '-'}
+                                </p>
+                              </td>
+
+                              <td className="px-6 py-4">
+                                <p className="font-extrabold text-slate-900 uppercase">
+                                  {item.title}
+                                </p>
+                                <p className="mt-0.5 font-mono text-[11px] text-slate-400">
+                                  {item.imei || '-'}
+                                </p>
+                              </td>
+
+                              <td className="px-6 py-4 whitespace-nowrap">
+                                <div className="flex items-center gap-1.5">
+                                  <span
+                                    className={`rounded-md px-2 py-0.5 text-[10px] font-extrabold uppercase ${
+                                      item.type === 'IN'
+                                        ? 'bg-emerald-50 text-emerald-600'
+                                        : 'bg-rose-50 text-rose-600'
+                                    }`}
+                                  >
+                                    {item.type === 'IN' ? 'MASUK' : 'KELUAR'}
+                                  </span>
+                                  <span className="rounded-md bg-blue-50 px-2 py-0.5 text-[10px] font-bold text-blue-600 uppercase">
+                                    {item.payment_method}
+                                  </span>
+                                </div>
+                              </td>
+
+                              <td className="px-6 py-4 text-right whitespace-nowrap">
+                                <span
+                                  className={`text-sm font-extrabold ${
+                                    item.type === 'IN'
+                                      ? 'text-slate-900'
+                                      : 'text-rose-600'
+                                  }`}
+                                >
+                                  {item.type === 'OUT' ? '- ' : ''}
+                                  {formatRupiah(item.amount)}
+                                </span>
+                              </td>
+
+                              <td className="px-6 py-4 whitespace-nowrap">
+                                <div className="flex items-center justify-center gap-1.5">
+                                  <button
+                                    type="button"
+                                    onClick={() => setSelectedTx(item)}
+                                    title="Lihat Detail"
+                                    className="flex h-8 w-8 items-center justify-center rounded-lg border border-blue-100 bg-blue-50/70 text-blue-600 transition hover:bg-blue-600 hover:text-white"
+                                  >
+                                    <Eye className="h-3.5 w-3.5" />
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      handleDeleteTransaction(item.id)
+                                    }
+                                    title="Hapus"
+                                    className="flex h-8 w-8 items-center justify-center rounded-lg border border-rose-100 bg-rose-50/70 text-rose-600 transition hover:bg-rose-600 hover:text-white"
+                                  >
+                                    <Trash2 className="h-3.5 w-3.5" />
+                                  </button>
+                                </div>
+                              </td>
+                            </tr>
+                          ))
+                        )}
+                      </tbody>
+                    </table>
+                  </div>
+                </section>
+              </>
+            )}
+
+            {/* ================= VIEW 2: FINANCIAL REPORTS ================= */}
+            {activeNav === 'reports' && (
+              <div className="space-y-6">
+                <section className="print-area flex flex-col justify-between gap-4 rounded-2xl border border-slate-200/80 bg-white p-6 shadow-2xs sm:flex-row sm:items-center">
+                  <div>
+                    <h2 className="text-lg font-extrabold tracking-tight text-slate-900">
+                      Financial Reports
+                    </h2>
+                    <p className="mt-0.5 text-xs text-slate-400">
+                      Laporan gabungan uang masuk & uang keluar IRSAND GADGET
+                    </p>
+                  </div>
+
+                  <div className="no-print flex flex-wrap items-center gap-2.5">
                     <select
-                      value={paymentFilter}
-                      onChange={(e) => setPaymentFilter(e.target.value)}
-                      className="rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 focus:border-blue-600 focus:outline-none"
+                      value={reportPeriod}
+                      onChange={(e) =>
+                        setReportPeriod(e.target.value as PeriodOption)
+                      }
+                      className="rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-base font-bold text-slate-800 shadow-2xs focus:border-blue-600 focus:outline-none sm:text-xs"
                     >
-                      <option value="ALL">All Payments</option>
-                      <option value="TRANSFER">Transfer</option>
-                      <option value="CASH">Cash</option>
-                      <option value="QRIS">QRIS</option>
+                      <option value="1M">Last 1 Month (1 Bulan)</option>
+                      <option value="3M">Last 3 Months (3 Bulan)</option>
+                      <option value="6M">Last 6 Months (6 Bulan)</option>
+                      <option value="ALL">All Time (Semua)</option>
                     </select>
 
                     <button
                       type="button"
+                      onClick={handleExportCSV}
+                      className="inline-flex items-center gap-1.5 rounded-xl border border-emerald-200 bg-emerald-50 px-3.5 py-2 text-xs font-bold text-emerald-700 transition hover:bg-emerald-600 hover:text-white"
+                    >
+                      <FileSpreadsheet className="h-3.5 w-3.5" />
+                      <span>Excel (CSV)</span>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={handleExportPDF}
+                      className="inline-flex items-center gap-1.5 rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2 text-xs font-bold text-rose-600 transition hover:bg-rose-600 hover:text-white"
+                    >
+                      <Printer className="h-3.5 w-3.5" />
+                      <span>Export PDF</span>
+                    </button>
+
+                    <button
+                      type="button"
                       onClick={() => openAddModal('IN')}
+                      className="inline-flex items-center gap-1.5 rounded-xl bg-blue-600 px-3.5 py-2 text-xs font-bold text-white shadow-xs transition hover:bg-blue-700"
+                    >
+                      <Plus className="h-3.5 w-3.5" />
+                      <span>Catat Kas</span>
+                    </button>
+                  </div>
+                </section>
+
+                <section className="grid gap-4 md:grid-cols-3">
+                  <div className="print-area rounded-2xl border border-blue-100/80 bg-gradient-to-br from-blue-50/70 via-white to-white p-6 shadow-2xs">
+                    <p className="text-xs font-bold text-blue-600">
+                      Total Uang Masuk
+                    </p>
+                    <p className="mt-2 text-2xl font-extrabold tracking-tight text-blue-700 sm:text-3xl">
+                      {formatRupiah(reportSummary.totalIn)}
+                    </p>
+                    <p className="mt-2 text-[11px] font-medium text-blue-500">
+                      Filter: {PERIOD_LABELS[reportPeriod]} (
+                      {reportSummary.inCount} transaksi)
+                    </p>
+                  </div>
+
+                  <div className="print-area rounded-2xl border border-rose-100/80 bg-gradient-to-br from-rose-50/60 via-white to-white p-6 shadow-2xs">
+                    <p className="text-xs font-bold text-rose-600">
+                      Total Uang Keluar
+                    </p>
+                    <p className="mt-2 text-2xl font-extrabold tracking-tight text-rose-600 sm:text-3xl">
+                      {formatRupiah(reportSummary.totalOut)}
+                    </p>
+                    <p className="mt-2 text-[11px] font-medium text-rose-500">
+                      Filter: {PERIOD_LABELS[reportPeriod]} (
+                      {reportSummary.outCount} transaksi)
+                    </p>
+                  </div>
+
+                  <div className="print-area rounded-2xl border border-sky-100/80 bg-gradient-to-br from-sky-50/70 via-white to-white p-6 shadow-2xs">
+                    <p className="text-xs font-bold text-slate-600">
+                      Selisih Bersih ({PERIOD_LABELS[reportPeriod]})
+                    </p>
+                    <p
+                      className={`mt-2 text-2xl font-extrabold tracking-tight sm:text-3xl ${
+                        reportSummary.netBalance >= 0
+                          ? 'text-slate-900'
+                          : 'text-rose-600'
+                      }`}
+                    >
+                      {formatRupiah(reportSummary.netBalance)}
+                    </p>
+                    <p className="mt-2 text-[11px] font-medium text-blue-600">
+                      Total {reportSummary.totalCount} catatan masuk & keluar
+                    </p>
+                  </div>
+                </section>
+
+                <section className="print-area overflow-hidden rounded-2xl border border-slate-200/80 bg-white shadow-2xs">
+                  <div className="flex flex-col justify-between gap-3 border-b border-slate-100 px-6 py-4 sm:flex-row sm:items-center">
+                    <div>
+                      <h3 className="text-sm font-extrabold text-slate-900">
+                        Detailed Breakdown
+                      </h3>
+                      <p className="text-[11px] text-slate-400">
+                        Rincian gabungan seluruh uang masuk dan keluar pada{' '}
+                        {PERIOD_LABELS[reportPeriod]}
+                      </p>
+                    </div>
+
+                    <div className="no-print flex items-center gap-1.5 rounded-xl bg-slate-100 p-1">
+                      {(
+                        [
+                          { id: 'ALL', label: 'Semua' },
+                          { id: 'IN', label: 'Uang Masuk' },
+                          { id: 'OUT', label: 'Uang Keluar' },
+                        ] as const
+                      ).map((tab) => (
+                        <button
+                          key={tab.id}
+                          type="button"
+                          onClick={() => setReportFlowFilter(tab.id)}
+                          className={`rounded-lg px-3 py-1.5 text-xs font-bold transition ${
+                            reportFlowFilter === tab.id
+                              ? 'bg-white text-blue-600 shadow-2xs'
+                              : 'text-slate-500 hover:text-slate-900'
+                          }`}
+                        >
+                          {tab.label}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+
+                  <div className="overflow-x-auto">
+                    <table className="w-full border-collapse text-left">
+                      <thead>
+                        <tr className="border-b border-slate-100 bg-slate-50/70 text-[11px] font-bold tracking-wider text-slate-400 uppercase">
+                          <th className="px-6 py-3.5">DATE</th>
+                          <th className="px-6 py-3.5">REF NO.</th>
+                          <th className="px-6 py-3.5">ARUS & KATEGORI</th>
+                          <th className="px-6 py-3.5">UNIT HP / KETERANGAN</th>
+                          <th className="px-6 py-3.5 text-right">AMOUNT (RP)</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-slate-100 text-xs">
+                        {reportBreakdownRows.length === 0 ? (
+                          <tr>
+                            <td
+                              colSpan={5}
+                              className="px-6 py-12 text-center text-slate-400"
+                            >
+                              Tidak ada catatan transaksi pada periode{' '}
+                              <span className="font-bold text-slate-600">
+                                {PERIOD_LABELS[reportPeriod]}
+                              </span>
+                              .
+                            </td>
+                          </tr>
+                        ) : (
+                          reportBreakdownRows.map((item) => (
+                            <tr
+                              key={item.id}
+                              className="transition hover:bg-blue-50/30"
+                            >
+                              <td className="px-6 py-4 whitespace-nowrap text-slate-600">
+                                {item.transaction_date}
+                              </td>
+                              <td className="px-6 py-4 font-bold whitespace-nowrap text-slate-900">
+                                TRX-{String(item.id).padStart(4, '0')}
+                              </td>
+                              <td className="px-6 py-4 whitespace-nowrap">
+                                <div className="flex items-center gap-2">
+                                  <span
+                                    className={`rounded-md px-2 py-0.5 text-[10px] font-extrabold uppercase ${
+                                      item.type === 'IN'
+                                        ? 'bg-emerald-50 text-emerald-600'
+                                        : 'bg-rose-50 text-rose-600'
+                                    }`}
+                                  >
+                                    {item.type === 'IN' ? 'MASUK' : 'KELUAR'}
+                                  </span>
+                                  <span className="font-semibold text-slate-700">
+                                    {item.category}
+                                  </span>
+                                </div>
+                              </td>
+                              <td className="px-6 py-4">
+                                <p className="font-bold text-slate-900 uppercase">
+                                  {item.title}
+                                </p>
+                                <p className="mt-0.5 text-[11px] text-slate-400">
+                                  {item.imei ? `IMEI: ${item.imei} • ` : ''}
+                                  {item.notes || item.payment_method}
+                                </p>
+                              </td>
+                              <td className="px-6 py-4 text-right whitespace-nowrap">
+                                <span
+                                  className={`text-sm font-extrabold ${
+                                    item.type === 'IN'
+                                      ? 'text-blue-600'
+                                      : 'text-rose-600'
+                                  }`}
+                                >
+                                  {item.type === 'IN' ? '+' : '-'}
+                                  {formatRupiah(item.amount)}
+                                </span>
+                              </td>
+                            </tr>
+                          ))
+                        )}
+                      </tbody>
+                    </table>
+                  </div>
+                </section>
+              </div>
+            )}
+
+            {/* ================= VIEW 3: INVOICE GENERATOR & LIST ================= */}
+            {activeNav === 'invoice' && (
+              <section className="overflow-hidden rounded-3xl border border-slate-200/70 bg-white shadow-2xs">
+                {/* Header & Toolbar Invoice */}
+                <div className="flex flex-col justify-between gap-4 border-b border-slate-100 p-6 sm:flex-row sm:items-center">
+                  <div>
+                    <h2 className="text-base font-extrabold text-slate-900">
+                      Daftar Invoice Penjualan ({invoices.length})
+                    </h2>
+                    <p className="mt-0.5 text-xs text-slate-400">
+                      Buat nota resmi pembeli, cetak PDF, atau kirim langsung via
+                      WhatsApp
+                    </p>
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-2.5">
+                    <div className="relative min-w-[210px] flex-1 sm:flex-initial">
+                      <Search className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-slate-400" />
+                      <input
+                        type="text"
+                        value={invoiceSearch}
+                        onChange={(e) => setInvoiceSearch(e.target.value)}
+                        placeholder="Cari No. Invoice / Pembeli / IMEI..."
+                        className="w-full rounded-xl border border-slate-200 bg-slate-50/70 py-2 pr-3.5 pl-9 text-base text-slate-900 placeholder:text-slate-400 focus:border-blue-600 focus:bg-white focus:outline-none sm:text-xs"
+                      />
+                    </div>
+
+                    <button
+                      type="button"
+                      onClick={openNewInvoiceModal}
                       className="inline-flex items-center gap-1.5 rounded-xl bg-blue-600 px-4 py-2.5 text-xs font-bold text-white shadow-sm shadow-blue-600/20 transition hover:bg-blue-700"
                     >
                       <Plus className="h-4 w-4" />
-                      <span>Catat Transaksi</span>
+                      <span>Buat Invoice Baru</span>
                     </button>
                   </div>
                 </div>
 
+                {/* Tabel Riwayat Invoice */}
                 <div className="overflow-x-auto">
                   <table className="w-full border-collapse text-left">
                     <thead>
                       <tr className="border-b border-slate-100 bg-slate-50/80 text-[11px] font-bold tracking-wider text-slate-400 uppercase">
-                        <th className="px-6 py-3.5">TANGGAL & REF</th>
-                        <th className="px-6 py-3.5">KATEGORI</th>
-                        <th className="px-6 py-3.5">UNIT HP / IMEI</th>
-                        <th className="px-6 py-3.5">STATUS & METODE</th>
-                        <th className="px-6 py-3.5 text-right">NOMINAL (RP)</th>
+                        <th className="px-6 py-3.5">INVOICE NO. & DATE</th>
+                        <th className="px-6 py-3.5">PEMBELI</th>
+                        <th className="px-6 py-3.5">UNIT / IMEI</th>
+                        <th className="px-6 py-3.5">STATUS & BAYAR</th>
+                        <th className="px-6 py-3.5 text-right">TOTAL (RP)</th>
                         <th className="px-6 py-3.5 text-center">ACTION</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-slate-100 text-xs">
-                      {dashboardTransactions.length === 0 ? (
+                      {filteredInvoices.length === 0 ? (
                         <tr>
                           <td
                             colSpan={6}
                             className="px-6 py-12 text-center text-slate-400"
                           >
-                            Belum ada data transaksi. Klik{' '}
+                            Belum ada invoice tersimpan. Klik{' '}
                             <span className="font-bold text-blue-600">
-                              + Catat Transaksi
+                              + Buat Invoice Baru
                             </span>{' '}
-                            untuk mulai mencatat uang masuk atau keluar.
+                            untuk mencetak nota pembeli pertama.
                           </td>
                         </tr>
                       ) : (
-                        dashboardTransactions.map((item) => (
-                          <tr
-                            key={item.id}
-                            className="transition hover:bg-blue-50/30"
-                          >
-                            <td className="px-6 py-4 whitespace-nowrap">
-                              <p className="font-bold text-slate-900">
-                                TRX-{String(item.id).padStart(4, '0')}
-                              </p>
-                              <p className="mt-0.5 text-[11px] text-slate-400">
-                                {item.transaction_date}
-                              </p>
-                            </td>
+                        filteredInvoices.map((inv) => {
+                          const firstItem = inv.items[0];
+                          const extraCount = inv.items.length - 1;
+                          return (
+                            <tr
+                              key={inv.id}
+                              className="transition hover:bg-blue-50/30"
+                            >
+                              <td className="px-6 py-4 whitespace-nowrap">
+                                <p className="font-extrabold text-blue-600">
+                                  {inv.invoice_number}
+                                </p>
+                                <p className="mt-0.5 text-[11px] text-slate-400">
+                                  {inv.invoice_date}
+                                </p>
+                              </td>
 
-                            <td className="px-6 py-4">
-                              <p className="font-bold text-slate-800">
-                                {item.category}
-                              </p>
-                              <p className="mt-0.5 line-clamp-1 text-[11px] text-slate-400">
-                                {item.notes || '-'}
-                              </p>
-                            </td>
+                              <td className="px-6 py-4">
+                                <p className="font-bold text-slate-900">
+                                  {inv.customer_name}
+                                </p>
+                                <p className="mt-0.5 text-[11px] text-slate-400">
+                                  {inv.customer_phone || '-'}
+                                </p>
+                              </td>
 
-                            <td className="px-6 py-4">
-                              <p className="font-extrabold text-slate-900 uppercase">
-                                {item.title}
-                              </p>
-                              <p className="mt-0.5 font-mono text-[11px] text-slate-400">
-                                {item.imei || '-'}
-                              </p>
-                            </td>
+                              <td className="px-6 py-4">
+                                <p className="font-extrabold text-slate-900 uppercase">
+                                  {firstItem ? firstItem.item_name : '-'}
+                                  {extraCount > 0 && (
+                                    <span className="ml-1.5 rounded-full bg-blue-50 px-2 py-0.5 text-[10px] font-bold text-blue-600">
+                                      +{extraCount} item
+                                    </span>
+                                  )}
+                                </p>
+                                <p className="mt-0.5 font-mono text-[11px] text-slate-400">
+                                  {firstItem?.imei_sn || '-'}
+                                </p>
+                              </td>
 
-                            <td className="px-6 py-4 whitespace-nowrap">
-                              <div className="flex items-center gap-1.5">
-                                <span
-                                  className={`rounded-md px-2 py-0.5 text-[10px] font-extrabold uppercase ${
-                                    item.type === 'IN'
-                                      ? 'bg-emerald-50 text-emerald-600'
-                                      : 'bg-rose-50 text-rose-600'
-                                  }`}
-                                >
-                                  {item.type === 'IN' ? 'MASUK' : 'KELUAR'}
+                              <td className="px-6 py-4 whitespace-nowrap">
+                                <div className="flex items-center gap-1.5">
+                                  <span
+                                    className={`rounded-md px-2 py-0.5 text-[10px] font-extrabold uppercase ${
+                                      inv.status === 'LUNAS'
+                                        ? 'bg-emerald-50 text-emerald-600'
+                                        : 'bg-amber-50 text-amber-600'
+                                    }`}
+                                  >
+                                    {inv.status}
+                                  </span>
+                                  <span className="rounded-md bg-slate-100 px-2 py-0.5 text-[10px] font-bold text-slate-600 uppercase">
+                                    {inv.payment_method}
+                                  </span>
+                                </div>
+                              </td>
+
+                              <td className="px-6 py-4 text-right whitespace-nowrap">
+                                <span className="text-sm font-extrabold text-slate-900">
+                                  {formatRupiah(inv.total_amount)}
                                 </span>
-                                <span className="rounded-md bg-blue-50 px-2 py-0.5 text-[10px] font-bold text-blue-600 uppercase">
-                                  {item.payment_method}
-                                </span>
-                              </div>
-                            </td>
+                              </td>
 
-                            <td className="px-6 py-4 text-right whitespace-nowrap">
-                              <span
-                                className={`text-sm font-extrabold ${
-                                  item.type === 'IN'
-                                    ? 'text-slate-900'
-                                    : 'text-rose-600'
-                                }`}
-                              >
-                                {item.type === 'OUT' ? '- ' : ''}
-                                {formatRupiah(item.amount)}
-                              </span>
-                            </td>
+                              <td className="px-6 py-4 whitespace-nowrap">
+                                <div className="flex items-center justify-center gap-1.5">
+                                  <button
+                                    type="button"
+                                    onClick={() => setPreviewInvoice(inv)}
+                                    title="Lihat & Cetak PDF"
+                                    className="inline-flex h-8 items-center gap-1 rounded-lg border border-blue-200 bg-blue-50 px-2.5 text-[11px] font-bold text-blue-600 transition hover:bg-blue-600 hover:text-white"
+                                  >
+                                    <Printer className="h-3.5 w-3.5" />
+                                    <span>PDF</span>
+                                  </button>
 
-                            <td className="px-6 py-4 whitespace-nowrap">
-                              <div className="flex items-center justify-center gap-1.5">
-                                <button
-                                  type="button"
-                                  onClick={() => setSelectedTx(item)}
-                                  title="Lihat Detail"
-                                  className="flex h-8 w-8 items-center justify-center rounded-lg border border-blue-100 bg-blue-50/70 text-blue-600 transition hover:bg-blue-600 hover:text-white"
-                                >
-                                  <Eye className="h-3.5 w-3.5" />
-                                </button>
-                                <button
-                                  type="button"
-                                  onClick={() => handleDelete(item.id)}
-                                  title="Hapus"
-                                  className="flex h-8 w-8 items-center justify-center rounded-lg border border-rose-100 bg-rose-50/70 text-rose-600 transition hover:bg-rose-600 hover:text-white"
-                                >
-                                  <Trash2 className="h-3.5 w-3.5" />
-                                </button>
-                              </div>
-                            </td>
-                          </tr>
-                        ))
+                                  <a
+                                    href={buildCustomerWaLink(inv)}
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    title="Kirim ke WhatsApp Pembeli"
+                                    className="flex h-8 w-8 items-center justify-center rounded-lg border border-emerald-200 bg-emerald-50 text-emerald-600 transition hover:bg-emerald-600 hover:text-white"
+                                  >
+                                    <MessageCircle className="h-3.5 w-3.5" />
+                                  </a>
+
+                                  <button
+                                    type="button"
+                                    onClick={() => handleDeleteInvoice(inv.id)}
+                                    title="Hapus Invoice"
+                                    className="flex h-8 w-8 items-center justify-center rounded-lg border border-rose-100 bg-rose-50/70 text-rose-600 transition hover:bg-rose-600 hover:text-white"
+                                  >
+                                    <Trash2 className="h-3.5 w-3.5" />
+                                  </button>
+                                </div>
+                              </td>
+                            </tr>
+                          );
+                        })
                       )}
                     </tbody>
                   </table>
                 </div>
               </section>
-            </>
-          )}
+            )}
+          </main>
+        </div>
 
-          {/* ================= VIEW 2: FINANCIAL REPORTS (GABUNGAN MASUK & KELUAR) ================= */}
-          {activeNav === 'reports' && (
-            <div className="space-y-6">
-              {/* Top Report Header Card (Seperti Contoh Gambar) */}
-              <section className="print-area flex flex-col justify-between gap-4 rounded-2xl border border-slate-200/80 bg-white p-6 shadow-2xs sm:flex-row sm:items-center">
-                <div>
-                  <h2 className="text-lg font-extrabold tracking-tight text-slate-900">
-                    Financial Reports
-                  </h2>
-                  <p className="mt-0.5 text-xs text-slate-400">
-                    Laporan gabungan uang masuk & uang keluar IRSAND GADGET
-                  </p>
-                </div>
-
-                {/* Filter Periode (1, 3, 6 Bulan) + Export CSV & PDF */}
-                <div className="no-print flex flex-wrap items-center gap-2.5">
-                  <select
-                    value={reportPeriod}
-                    onChange={(e) =>
-                      setReportPeriod(e.target.value as PeriodOption)
-                    }
-                    className="rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs font-bold text-slate-800 shadow-2xs focus:border-blue-600 focus:outline-none"
-                  >
-                    <option value="1M">Last 1 Month (1 Bulan)</option>
-                    <option value="3M">Last 3 Months (3 Bulan)</option>
-                    <option value="6M">Last 6 Months (6 Bulan)</option>
-                    <option value="ALL">All Time (Semua)</option>
-                  </select>
-
-                  <button
-                    type="button"
-                    onClick={handleExportCSV}
-                    className="inline-flex items-center gap-1.5 rounded-xl border border-emerald-200 bg-emerald-50 px-3.5 py-2 text-xs font-bold text-emerald-700 transition hover:bg-emerald-600 hover:text-white"
-                  >
-                    <FileSpreadsheet className="h-3.5 w-3.5" />
-                    <span>Excel (CSV)</span>
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={handleExportPDF}
-                    className="inline-flex items-center gap-1.5 rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2 text-xs font-bold text-rose-600 transition hover:bg-rose-600 hover:text-white"
-                  >
-                    <Printer className="h-3.5 w-3.5" />
-                    <span>Export PDF</span>
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => openAddModal('IN')}
-                    className="inline-flex items-center gap-1.5 rounded-xl bg-blue-600 px-3.5 py-2 text-xs font-bold text-white shadow-xs transition hover:bg-blue-700"
-                  >
-                    <Plus className="h-3.5 w-3.5" />
-                    <span>Catat Kas</span>
-                  </button>
-                </div>
-              </section>
-
-              {/* 3 Kartu Ringkasan Periode (Uang Masuk, Uang Keluar, Saldo Bersih) */}
-              <section className="grid gap-4 md:grid-cols-3">
-                {/* Card 1: Total Uang Masuk */}
-                <div className="print-area rounded-2xl border border-blue-100/80 bg-gradient-to-br from-blue-50/70 via-white to-white p-6 shadow-2xs">
-                  <p className="text-xs font-bold text-blue-600">
-                    Total Uang Masuk
-                  </p>
-                  <p className="mt-2 text-2xl font-extrabold tracking-tight text-blue-700 sm:text-3xl">
-                    {formatRupiah(reportSummary.totalIn)}
-                  </p>
-                  <p className="mt-2 text-[11px] font-medium text-blue-500">
-                    Filter: {PERIOD_LABELS[reportPeriod]} ({reportSummary.inCount}{' '}
-                    transaksi)
-                  </p>
-                </div>
-
-                {/* Card 2: Total Uang Keluar */}
-                <div className="print-area rounded-2xl border border-rose-100/80 bg-gradient-to-br from-rose-50/60 via-white to-white p-6 shadow-2xs">
-                  <p className="text-xs font-bold text-rose-600">
-                    Total Uang Keluar
-                  </p>
-                  <p className="mt-2 text-2xl font-extrabold tracking-tight text-rose-600 sm:text-3xl">
-                    {formatRupiah(reportSummary.totalOut)}
-                  </p>
-                  <p className="mt-2 text-[11px] font-medium text-rose-500">
-                    Filter: {PERIOD_LABELS[reportPeriod]} ({reportSummary.outCount}{' '}
-                    transaksi)
-                  </p>
-                </div>
-
-                {/* Card 3: Selisih / Saldo Bersih Periode */}
-                <div className="print-area rounded-2xl border border-sky-100/80 bg-gradient-to-br from-sky-50/70 via-white to-white p-6 shadow-2xs">
-                  <p className="text-xs font-bold text-slate-600">
-                    Selisih Bersih ({PERIOD_LABELS[reportPeriod]})
-                  </p>
-                  <p
-                    className={`mt-2 text-2xl font-extrabold tracking-tight sm:text-3xl ${
-                      reportSummary.netBalance >= 0
-                        ? 'text-slate-900'
-                        : 'text-rose-600'
-                    }`}
-                  >
-                    {formatRupiah(reportSummary.netBalance)}
-                  </p>
-                  <p className="mt-2 text-[11px] font-medium text-blue-600">
-                    Total {reportSummary.totalCount} catatan masuk & keluar
-                  </p>
-                </div>
-              </section>
-
-              {/* Detailed Breakdown Card */}
-              <section className="print-area overflow-hidden rounded-2xl border border-slate-200/80 bg-white shadow-2xs">
-                <div className="flex flex-col justify-between gap-3 border-b border-slate-100 px-6 py-4 sm:flex-row sm:items-center">
-                  <div>
-                    <h3 className="text-sm font-extrabold text-slate-900">
-                      Detailed Breakdown
-                    </h3>
-                    <p className="text-[11px] text-slate-400">
-                      Rincian gabungan seluruh uang masuk dan keluar pada{' '}
-                      {PERIOD_LABELS[reportPeriod]}
-                    </p>
-                  </div>
-
-                  {/* Filter Cepat Semua / Masuk / Keluar */}
-                  <div className="no-print flex items-center gap-1.5 rounded-xl bg-slate-100 p-1">
-                    {(
-                      [
-                        { id: 'ALL', label: 'Semua' },
-                        { id: 'IN', label: 'Uang Masuk' },
-                        { id: 'OUT', label: 'Uang Keluar' },
-                      ] as const
-                    ).map((tab) => (
-                      <button
-                        key={tab.id}
-                        type="button"
-                        onClick={() => setReportFlowFilter(tab.id)}
-                        className={`rounded-lg px-3 py-1.5 text-xs font-bold transition ${
-                          reportFlowFilter === tab.id
-                            ? 'bg-white text-blue-600 shadow-2xs'
-                            : 'text-slate-500 hover:text-slate-900'
-                        }`}
-                      >
-                        {tab.label}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-
-                <div className="overflow-x-auto">
-                  <table className="w-full border-collapse text-left">
-                    <thead>
-                      <tr className="border-b border-slate-100 bg-slate-50/70 text-[11px] font-bold tracking-wider text-slate-400 uppercase">
-                        <th className="px-6 py-3.5">DATE</th>
-                        <th className="px-6 py-3.5">REF NO.</th>
-                        <th className="px-6 py-3.5">ARUS & KATEGORI</th>
-                        <th className="px-6 py-3.5">UNIT HP / KETERANGAN</th>
-                        <th className="px-6 py-3.5 text-right">AMOUNT (RP)</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-slate-100 text-xs">
-                      {reportBreakdownRows.length === 0 ? (
-                        <tr>
-                          <td
-                            colSpan={5}
-                            className="px-6 py-12 text-center text-slate-400"
-                          >
-                            Tidak ada catatan transaksi pada periode{' '}
-                            <span className="font-bold text-slate-600">
-                              {PERIOD_LABELS[reportPeriod]}
-                            </span>
-                            .
-                          </td>
-                        </tr>
-                      ) : (
-                        reportBreakdownRows.map((item) => (
-                          <tr
-                            key={item.id}
-                            className="transition hover:bg-blue-50/30"
-                          >
-                            <td className="px-6 py-4 whitespace-nowrap text-slate-600">
-                              {item.transaction_date}
-                            </td>
-                            <td className="px-6 py-4 font-bold whitespace-nowrap text-slate-900">
-                              TRX-{String(item.id).padStart(4, '0')}
-                            </td>
-                            <td className="px-6 py-4 whitespace-nowrap">
-                              <div className="flex items-center gap-2">
-                                <span
-                                  className={`rounded-md px-2 py-0.5 text-[10px] font-extrabold uppercase ${
-                                    item.type === 'IN'
-                                      ? 'bg-emerald-50 text-emerald-600'
-                                      : 'bg-rose-50 text-rose-600'
-                                  }`}
-                                >
-                                  {item.type === 'IN' ? 'MASUK' : 'KELUAR'}
-                                </span>
-                                <span className="font-semibold text-slate-700">
-                                  {item.category}
-                                </span>
-                              </div>
-                            </td>
-                            <td className="px-6 py-4">
-                              <p className="font-bold text-slate-900 uppercase">
-                                {item.title}
-                              </p>
-                              <p className="mt-0.5 text-[11px] text-slate-400">
-                                {item.imei ? `IMEI: ${item.imei} • ` : ''}
-                                {item.notes || item.payment_method}
-                              </p>
-                            </td>
-                            <td className="px-6 py-4 text-right whitespace-nowrap">
-                              <span
-                                className={`text-sm font-extrabold ${
-                                  item.type === 'IN'
-                                    ? 'text-blue-600'
-                                    : 'text-rose-600'
-                                }`}
-                              >
-                                {item.type === 'IN' ? '+' : '-'}
-                                {formatRupiah(item.amount)}
-                              </span>
-                            </td>
-                          </tr>
-                        ))
-                      )}
-                    </tbody>
-                  </table>
-                </div>
-              </section>
-            </div>
-          )}
-
-          {/* ================= VIEW 3: INVOICE ================= */}
-          {activeNav === 'invoice' && (
-            <div className="rounded-3xl border border-slate-200/70 bg-white p-10 text-center shadow-2xs">
-              <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-blue-50 text-blue-600">
-                <FileText className="h-7 w-7" />
-              </div>
-              <h2 className="mt-4 text-lg font-extrabold text-slate-900">
-                Modul Cetak Invoice IRSAND GADGET
-              </h2>
-              <p className="mx-auto mt-2 max-w-md text-xs leading-relaxed text-slate-500">
-                Tabel database <code>invoices</code> dan{' '}
-                <code>invoice_items</code> di NeonDB sudah siap. Kabarin kalau
-                mau langsung kita pasang form pembuatan & cetak PDF
-                invoice-nya di menu ini.
-              </p>
-            </div>
-          )}
-        </main>
-      </div>
-
-      {/* MODAL TAMBAH TRANSAKSI */}
-      {isAddOpen && (
-        <div className="no-print fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4 backdrop-blur-xs">
-          <div className="w-full max-w-md rounded-3xl border border-slate-100 bg-white p-6 shadow-2xl">
-            <div className="flex items-center justify-between border-b border-slate-100 pb-4">
-              <h3 className="text-base font-extrabold text-slate-900">
-                Catat Arus Kas Baru
-              </h3>
-              <button
-                type="button"
-                onClick={() => setIsAddOpen(false)}
-                className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
-              >
-                <X className="h-4 w-4" />
-              </button>
-            </div>
-
-            {/* Switcher Uang Masuk / Keluar */}
-            <div className="mt-4 grid grid-cols-2 gap-2 rounded-2xl bg-slate-100 p-1">
-              <button
-                type="button"
-                onClick={() => handleTypeSwitch('IN')}
-                className={`rounded-xl py-2 text-xs font-bold transition ${
-                  type === 'IN'
-                    ? 'bg-blue-600 text-white shadow-xs'
-                    : 'text-slate-600 hover:text-slate-900'
-                }`}
-              >
-                + Uang Masuk
-              </button>
-              <button
-                type="button"
-                onClick={() => handleTypeSwitch('OUT')}
-                className={`rounded-xl py-2 text-xs font-bold transition ${
-                  type === 'OUT'
-                    ? 'bg-rose-600 text-white shadow-xs'
-                    : 'text-slate-600 hover:text-slate-900'
-                }`}
-              >
-                - Uang Keluar
-              </button>
-            </div>
-
-            <form onSubmit={handleSaveTransaction} className="mt-4 space-y-3.5">
-              <div>
-                <label className="mb-1 block text-xs font-bold text-slate-700">
-                  Kategori
-                </label>
-                <select
-                  value={category}
-                  onChange={(e) => setCategory(e.target.value)}
-                  className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-base text-slate-900 focus:border-blue-600 focus:outline-none"
-                >
-                  {(type === 'IN' ? IN_CATEGORIES : OUT_CATEGORIES).map(
-                    (cat) => (
-                      <option key={cat} value={cat}>
-                        {cat}
-                      </option>
-                    )
-                  )}
-                </select>
-              </div>
-
-              <div>
-                <label className="mb-1 block text-xs font-bold text-slate-700">
-                  Nama Unit HP / Keterangan
-                </label>
-                <input
-                  type="text"
-                  required
-                  value={title}
-                  onChange={(e) => setTitle(e.target.value)}
-                  placeholder="Contoh: iPhone 15 Pro 256GB Natural"
-                  className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-base text-slate-900 placeholder:text-slate-400 focus:border-blue-600 focus:outline-none"
-                />
-              </div>
-
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="mb-1 block text-xs font-bold text-slate-700">
-                    Nominal (Rp)
-                  </label>
-                  <input
-                    type="number"
-                    required
-                    min={1}
-                    value={amount}
-                    onChange={(e) => setAmount(e.target.value)}
-                    placeholder="14500000"
-                    className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-base text-slate-900 placeholder:text-slate-400 focus:border-blue-600 focus:outline-none"
-                  />
-                </div>
-
-                <div>
-                  <label className="mb-1 block text-xs font-bold text-slate-700">
-                    IMEI / SN (Opsional)
-                  </label>
-                  <input
-                    type="text"
-                    value={imei}
-                    onChange={(e) => setImei(e.target.value)}
-                    placeholder="356789..."
-                    className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-base text-slate-900 placeholder:text-slate-400 focus:border-blue-600 focus:outline-none"
-                  />
-                </div>
-              </div>
-
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="mb-1 block text-xs font-bold text-slate-700">
-                    Metode Bayar
-                  </label>
-                  <select
-                    value={paymentMethod}
-                    onChange={(e) => setPaymentMethod(e.target.value)}
-                    className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-base text-slate-900 focus:border-blue-600 focus:outline-none"
-                  >
-                    <option value="TRANSFER">Transfer Bank</option>
-                    <option value="CASH">Cash / Tunai</option>
-                    <option value="QRIS">QRIS</option>
-                  </select>
-                </div>
-
-                <div>
-                  <label className="mb-1 block text-xs font-bold text-slate-700">
-                    Tanggal
-                  </label>
-                  <input
-                    type="date"
-                    required
-                    value={transactionDate}
-                    onChange={(e) => setTransactionDate(e.target.value)}
-                    className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-base text-slate-900 focus:border-blue-600 focus:outline-none"
-                  />
-                </div>
-              </div>
-
-              <div>
-                <label className="mb-1 block text-xs font-bold text-slate-700">
-                  Nama Pembeli / Catatan (Opsional)
-                </label>
-                <input
-                  type="text"
-                  value={notes}
-                  onChange={(e) => setNotes(e.target.value)}
-                  placeholder="Contoh: Pembeli a/n Budi - Fullset"
-                  className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-base text-slate-900 placeholder:text-slate-400 focus:border-blue-600 focus:outline-none"
-                />
-              </div>
-
-              <div className="flex justify-end gap-2 pt-2">
+        {/* ================= MODAL 1: TAMBAH TRANSAKSI KAS ================= */}
+        {isAddOpen && (
+          <div className="no-print fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4 backdrop-blur-xs">
+            <div className="max-h-[90vh] w-full max-w-md overflow-y-auto rounded-3xl border border-slate-100 bg-white p-6 shadow-2xl">
+              <div className="flex items-center justify-between border-b border-slate-100 pb-4">
+                <h3 className="text-base font-extrabold text-slate-900">
+                  Catat Arus Kas Baru
+                </h3>
                 <button
                   type="button"
                   onClick={() => setIsAddOpen(false)}
-                  className="rounded-xl border border-slate-200 px-4 py-2.5 text-xs font-bold text-slate-600 hover:bg-slate-50"
+                  className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
                 >
-                  Batal
+                  <X className="h-4 w-4" />
                 </button>
+              </div>
+
+              <div className="mt-4 grid grid-cols-2 gap-2 rounded-2xl bg-slate-100 p-1">
                 <button
-                  type="submit"
-                  disabled={saving}
-                  className={`rounded-xl px-5 py-2.5 text-xs font-bold text-white shadow-md transition disabled:opacity-60 ${
+                  type="button"
+                  onClick={() => handleTypeSwitch('IN')}
+                  className={`rounded-xl py-2 text-xs font-bold transition ${
                     type === 'IN'
-                      ? 'bg-blue-600 hover:bg-blue-700'
-                      : 'bg-rose-600 hover:bg-rose-700'
+                      ? 'bg-blue-600 text-white shadow-xs'
+                      : 'text-slate-600 hover:text-slate-900'
                   }`}
                 >
-                  {saving ? 'Menyimpan...' : 'Simpan Catatan'}
+                  + Uang Masuk
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleTypeSwitch('OUT')}
+                  className={`rounded-xl py-2 text-xs font-bold transition ${
+                    type === 'OUT'
+                      ? 'bg-rose-600 text-white shadow-xs'
+                      : 'text-slate-600 hover:text-slate-900'
+                  }`}
+                >
+                  - Uang Keluar
                 </button>
               </div>
-            </form>
-          </div>
-        </div>
-      )}
 
-      {/* MODAL DETAIL TRANSAKSI */}
-      {selectedTx && (
-        <div className="no-print fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4 backdrop-blur-xs">
-          <div className="w-full max-w-sm rounded-3xl border border-slate-100 bg-white p-6 shadow-2xl">
-            <div className="flex items-center justify-between border-b border-slate-100 pb-3">
-              <div>
-                <p className="text-xs font-bold text-blue-600">
-                  TRX-{String(selectedTx.id).padStart(4, '0')}
-                </p>
-                <h3 className="text-base font-extrabold text-slate-900">
-                  Detail Catatan Kas
-                </h3>
+              <form onSubmit={handleSaveTransaction} className="mt-4 space-y-3.5">
+                <div>
+                  <label className="mb-1 block text-xs font-bold text-slate-700">
+                    Kategori
+                  </label>
+                  <select
+                    value={category}
+                    onChange={(e) => setCategory(e.target.value)}
+                    className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-base text-slate-900 focus:border-blue-600 focus:outline-none"
+                  >
+                    {(type === 'IN' ? IN_CATEGORIES : OUT_CATEGORIES).map(
+                      (cat) => (
+                        <option key={cat} value={cat}>
+                          {cat}
+                        </option>
+                      )
+                    )}
+                  </select>
+                </div>
+
+                <div>
+                  <label className="mb-1 block text-xs font-bold text-slate-700">
+                    Nama Unit HP / Keterangan
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    value={title}
+                    onChange={(e) => setTitle(e.target.value)}
+                    placeholder="Contoh: iPhone 15 Pro 256GB Natural"
+                    className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-base text-slate-900 placeholder:text-slate-400 focus:border-blue-600 focus:outline-none"
+                  />
+                </div>
+
+                <div className="grid grid-cols-2 gap-3">
+                  <div>
+                    <label className="mb-1 block text-xs font-bold text-slate-700">
+                      Nominal (Rp)
+                    </label>
+                    <input
+                      type="number"
+                      required
+                      min={1}
+                      value={amount}
+                      onChange={(e) => setAmount(e.target.value)}
+                      placeholder="14500000"
+                      className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-base text-slate-900 placeholder:text-slate-400 focus:border-blue-600 focus:outline-none"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="mb-1 block text-xs font-bold text-slate-700">
+                      IMEI / SN (Opsional)
+                    </label>
+                    <input
+                      type="text"
+                      value={imei}
+                      onChange={(e) => setImei(e.target.value)}
+                      placeholder="356789..."
+                      className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-base text-slate-900 placeholder:text-slate-400 focus:border-blue-600 focus:outline-none"
+                    />
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-2 gap-3">
+                  <div>
+                    <label className="mb-1 block text-xs font-bold text-slate-700">
+                      Metode Bayar
+                    </label>
+                    <select
+                      value={paymentMethod}
+                      onChange={(e) => setPaymentMethod(e.target.value)}
+                      className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-base text-slate-900 focus:border-blue-600 focus:outline-none"
+                    >
+                      <option value="TRANSFER">Transfer Bank</option>
+                      <option value="CASH">Cash / Tunai</option>
+                      <option value="QRIS">QRIS</option>
+                    </select>
+                  </div>
+
+                  <div>
+                    <label className="mb-1 block text-xs font-bold text-slate-700">
+                      Tanggal
+                    </label>
+                    <input
+                      type="date"
+                      required
+                      value={transactionDate}
+                      onChange={(e) => setTransactionDate(e.target.value)}
+                      className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-base text-slate-900 focus:border-blue-600 focus:outline-none"
+                    />
+                  </div>
+                </div>
+
+                <div>
+                  <label className="mb-1 block text-xs font-bold text-slate-700">
+                    Nama Pembeli / Catatan (Opsional)
+                  </label>
+                  <input
+                    type="text"
+                    value={notes}
+                    onChange={(e) => setNotes(e.target.value)}
+                    placeholder="Contoh: Pembeli a/n Budi - Fullset"
+                    className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-base text-slate-900 placeholder:text-slate-400 focus:border-blue-600 focus:outline-none"
+                  />
+                </div>
+
+                <div className="flex justify-end gap-2 pt-2">
+                  <button
+                    type="button"
+                    onClick={() => setIsAddOpen(false)}
+                    className="rounded-xl border border-slate-200 px-4 py-2.5 text-xs font-bold text-slate-600 hover:bg-slate-50"
+                  >
+                    Batal
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={saving}
+                    className={`rounded-xl px-5 py-2.5 text-xs font-bold text-white shadow-md transition disabled:opacity-60 ${
+                      type === 'IN'
+                        ? 'bg-blue-600 hover:bg-blue-700'
+                        : 'bg-rose-600 hover:bg-rose-700'
+                    }`}
+                  >
+                    {saving ? 'Menyimpan...' : 'Simpan Catatan'}
+                  </button>
+                </div>
+              </form>
+            </div>
+          </div>
+        )}
+
+        {/* ================= MODAL 2: DETAIL TRANSAKSI KAS ================= */}
+        {selectedTx && (
+          <div className="no-print fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4 backdrop-blur-xs">
+            <div className="w-full max-w-sm rounded-3xl border border-slate-100 bg-white p-6 shadow-2xl">
+              <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+                <div>
+                  <p className="text-xs font-bold text-blue-600">
+                    TRX-{String(selectedTx.id).padStart(4, '0')}
+                  </p>
+                  <h3 className="text-base font-extrabold text-slate-900">
+                    Detail Catatan Kas
+                  </h3>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setSelectedTx(null)}
+                  className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100"
+                >
+                  <X className="h-4 w-4" />
+                </button>
               </div>
+
+              <div className="mt-4 space-y-2.5 text-xs">
+                <div className="flex justify-between">
+                  <span className="text-slate-400">Jenis Arus</span>
+                  <span
+                    className={`font-bold ${
+                      selectedTx.type === 'IN'
+                        ? 'text-emerald-600'
+                        : 'text-rose-600'
+                    }`}
+                  >
+                    {selectedTx.type === 'IN' ? 'Uang Masuk' : 'Uang Keluar'}
+                  </span>
+                </div>
+                <div className="flex justify-between">
+                  <span className="text-slate-400">Tanggal</span>
+                  <span className="font-semibold text-slate-800">
+                    {selectedTx.transaction_date}
+                  </span>
+                </div>
+                <div className="flex justify-between">
+                  <span className="text-slate-400">Kategori</span>
+                  <span className="font-semibold text-slate-800">
+                    {selectedTx.category}
+                  </span>
+                </div>
+                <div className="flex justify-between">
+                  <span className="text-slate-400">Unit / Keterangan</span>
+                  <span className="font-bold text-slate-900">
+                    {selectedTx.title}
+                  </span>
+                </div>
+                <div className="flex justify-between">
+                  <span className="text-slate-400">IMEI / SN</span>
+                  <span className="font-mono text-slate-700">
+                    {selectedTx.imei || '-'}
+                  </span>
+                </div>
+                <div className="flex justify-between">
+                  <span className="text-slate-400">Metode Bayar</span>
+                  <span className="font-semibold text-slate-800">
+                    {selectedTx.payment_method}
+                  </span>
+                </div>
+                <div className="flex justify-between">
+                  <span className="text-slate-400">Catatan</span>
+                  <span className="text-right text-slate-700">
+                    {selectedTx.notes || '-'}
+                  </span>
+                </div>
+
+                <div className="mt-3 flex items-center justify-between border-t border-slate-100 pt-3">
+                  <span className="font-bold text-slate-500">
+                    Total Nominal
+                  </span>
+                  <span className="text-base font-extrabold text-blue-600">
+                    {formatRupiah(selectedTx.amount)}
+                  </span>
+                </div>
+              </div>
+
               <button
                 type="button"
                 onClick={() => setSelectedTx(null)}
-                className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100"
+                className="mt-5 w-full rounded-xl bg-slate-900 py-2.5 text-xs font-bold text-white hover:bg-slate-800"
+              >
+                Tutup
+              </button>
+            </div>
+          </div>
+        )}
+
+        {/* ================= MODAL 3: FORM BUAT INVOICE BARU ================= */}
+        {isCreateInvoiceOpen && (
+          <div className="no-print fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4 backdrop-blur-xs">
+            <div className="max-h-[92vh] w-full max-w-2xl overflow-y-auto rounded-3xl border border-slate-100 bg-white p-6 shadow-2xl">
+              <div className="flex items-center justify-between border-b border-slate-100 pb-4">
+                <div>
+                  <h3 className="text-base font-extrabold text-slate-900">
+                    Buat Invoice Penjualan HP
+                  </h3>
+                  <p className="text-xs text-slate-400">
+                    Isi data pembeli dan unit HP yang dibeli
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setIsCreateInvoiceOpen(false)}
+                  className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100"
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              </div>
+
+              <form onSubmit={handleCreateInvoice} className="mt-4 space-y-4">
+                {/* Baris 1: No Invoice & Tanggal */}
+                <div className="grid gap-3 sm:grid-cols-2">
+                  <div>
+                    <label className="mb-1 block text-xs font-bold text-slate-700">
+                      Nomor Invoice
+                    </label>
+                    <input
+                      type="text"
+                      required
+                      value={invNumber}
+                      onChange={(e) => setInvNumber(e.target.value)}
+                      className="w-full rounded-xl border border-slate-300 bg-slate-50 px-3.5 py-2.5 text-base font-bold text-blue-700 focus:border-blue-600 focus:bg-white focus:outline-none"
+                    />
+                  </div>
+                  <div>
+                    <label className="mb-1 block text-xs font-bold text-slate-700">
+                      Tanggal Invoice
+                    </label>
+                    <input
+                      type="date"
+                      required
+                      value={invDate}
+                      onChange={(e) => setInvDate(e.target.value)}
+                      className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-base text-slate-900 focus:border-blue-600 focus:outline-none"
+                    />
+                  </div>
+                </div>
+
+                {/* Baris 2: Nama Pembeli & No WA */}
+                <div className="grid gap-3 sm:grid-cols-2">
+                  <div>
+                    <label className="mb-1 block text-xs font-bold text-slate-700">
+                      Nama Pembeli *
+                    </label>
+                    <input
+                      type="text"
+                      required
+                      value={customerName}
+                      onChange={(e) => setCustomerName(e.target.value)}
+                      placeholder="Contoh: Mas Dimas"
+                      className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-base text-slate-900 placeholder:text-slate-400 focus:border-blue-600 focus:outline-none"
+                    />
+                  </div>
+                  <div>
+                    <label className="mb-1 block text-xs font-bold text-slate-700">
+                      No. WhatsApp Pembeli (Opsional)
+                    </label>
+                    <input
+                      type="tel"
+                      value={customerPhone}
+                      onChange={(e) => setCustomerPhone(e.target.value)}
+                      placeholder="081234567890"
+                      className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-base text-slate-900 placeholder:text-slate-400 focus:border-blue-600 focus:outline-none"
+                    />
+                  </div>
+                </div>
+
+                {/* Baris 3: Metode Bayar & Status */}
+                <div className="grid gap-3 sm:grid-cols-2">
+                  <div>
+                    <label className="mb-1 block text-xs font-bold text-slate-700">
+                      Metode Pembayaran
+                    </label>
+                    <select
+                      value={invPaymentMethod}
+                      onChange={(e) => setInvPaymentMethod(e.target.value)}
+                      className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-base text-slate-900 focus:border-blue-600 focus:outline-none"
+                    >
+                      <option value="TRANSFER">Transfer Bank</option>
+                      <option value="CASH">Cash / Tunai</option>
+                      <option value="QRIS">QRIS</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label className="mb-1 block text-xs font-bold text-slate-700">
+                      Status Pembayaran
+                    </label>
+                    <select
+                      value={invStatus}
+                      onChange={(e) => setInvStatus(e.target.value)}
+                      className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-base text-slate-900 focus:border-blue-600 focus:outline-none"
+                    >
+                      <option value="LUNAS">LUNAS</option>
+                      <option value="DP">DP (Down Payment)</option>
+                      <option value="BELUM LUNAS">BELUM LUNAS</option>
+                    </select>
+                  </div>
+                </div>
+
+                {/* Daftar Item Barang */}
+                <div className="space-y-3 rounded-2xl border border-blue-100 bg-blue-50/40 p-4">
+                  <div className="flex items-center justify-between">
+                    <span className="text-xs font-extrabold text-blue-700 uppercase">
+                      Rincian Unit HP / Aksesoris
+                    </span>
+                    <button
+                      type="button"
+                      onClick={addInvoiceItemRow}
+                      className="inline-flex items-center gap-1 rounded-lg bg-blue-600 px-3 py-1.5 text-xs font-bold text-white hover:bg-blue-700"
+                    >
+                      <Plus className="h-3.5 w-3.5" />
+                      Tambah Item
+                    </button>
+                  </div>
+
+                  {invItems.map((item, idx) => (
+                    <div
+                      key={idx}
+                      className="space-y-2.5 rounded-xl border border-slate-200 bg-white p-3.5 shadow-2xs"
+                    >
+                      <div className="flex items-center justify-between">
+                        <span className="text-[11px] font-bold text-slate-400">
+                          ITEM #{idx + 1}
+                        </span>
+                        {invItems.length > 1 && (
+                          <button
+                            type="button"
+                            onClick={() => removeInvoiceItemRow(idx)}
+                            className="text-xs font-bold text-rose-500 hover:text-rose-700"
+                          >
+                            Hapus
+                          </button>
+                        )}
+                      </div>
+
+                      <div className="grid gap-2.5 sm:grid-cols-2">
+                        <div>
+                          <label className="mb-1 block text-[11px] font-bold text-slate-600">
+                            Nama HP / Barang *
+                          </label>
+                          <input
+                            type="text"
+                            required
+                            value={item.item_name}
+                            onChange={(e) =>
+                              updateInvoiceItemRow(
+                                idx,
+                                'item_name',
+                                e.target.value
+                              )
+                            }
+                            placeholder="iPhone 14 Pro 256GB Deep Purple"
+                            className="w-full rounded-xl border border-slate-300 px-3 py-2 text-base text-slate-900 placeholder:text-slate-400 focus:border-blue-600 focus:outline-none"
+                          />
+                        </div>
+                        <div>
+                          <label className="mb-1 block text-[11px] font-bold text-slate-600">
+                            IMEI / Serial Number
+                          </label>
+                          <input
+                            type="text"
+                            value={item.imei_sn}
+                            onChange={(e) =>
+                              updateInvoiceItemRow(
+                                idx,
+                                'imei_sn',
+                                e.target.value
+                              )
+                            }
+                            placeholder="35489210..."
+                            className="w-full rounded-xl border border-slate-300 px-3 py-2 font-mono text-base text-slate-900 placeholder:text-slate-400 focus:border-blue-600 focus:outline-none"
+                          />
+                        </div>
+                      </div>
+
+                      <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
+                        <div>
+                          <label className="mb-1 block text-[11px] font-bold text-slate-600">
+                            Kondisi
+                          </label>
+                          <select
+                            value={item.condition}
+                            onChange={(e) =>
+                              updateInvoiceItemRow(
+                                idx,
+                                'condition',
+                                e.target.value
+                              )
+                            }
+                            className="w-full rounded-xl border border-slate-300 bg-white px-2.5 py-2 text-base text-slate-900 focus:border-blue-600 focus:outline-none"
+                          >
+                            <option value="SECOND">SECOND</option>
+                            <option value="BARU">BARU / BNIB</option>
+                            <option value="EX-INTER">EX-INTER</option>
+                            <option value="IBOX">RESMI IBOX</option>
+                          </select>
+                        </div>
+
+                        <div>
+                          <label className="mb-1 block text-[11px] font-bold text-slate-600">
+                            Garansi
+                          </label>
+                          <select
+                            value={item.warranty}
+                            onChange={(e) =>
+                              updateInvoiceItemRow(
+                                idx,
+                                'warranty',
+                                e.target.value
+                              )
+                            }
+                            className="w-full rounded-xl border border-slate-300 bg-white px-2.5 py-2 text-base text-slate-900 focus:border-blue-600 focus:outline-none"
+                          >
+                            <option value="7 Hari">7 Hari Toko</option>
+                            <option value="14 Hari">14 Hari Toko</option>
+                            <option value="30 Hari">30 Hari Toko</option>
+                            <option value="Garansi Resmi">Garansi Resmi</option>
+                            <option value="Tanpa Garansi">Tanpa Garansi</option>
+                          </select>
+                        </div>
+
+                        <div>
+                          <label className="mb-1 block text-[11px] font-bold text-slate-600">
+                            Qty
+                          </label>
+                          <input
+                            type="number"
+                            min={1}
+                            required
+                            value={item.qty}
+                            onChange={(e) =>
+                              updateInvoiceItemRow(
+                                idx,
+                                'qty',
+                                Number(e.target.value) || 1
+                              )
+                            }
+                            className="w-full rounded-xl border border-slate-300 px-3 py-2 text-base text-slate-900 focus:border-blue-600 focus:outline-none"
+                          />
+                        </div>
+
+                        <div>
+                          <label className="mb-1 block text-[11px] font-bold text-slate-600">
+                            Harga (Rp) *
+                          </label>
+                          <input
+                            type="number"
+                            min={1}
+                            required
+                            value={item.price}
+                            onChange={(e) =>
+                              updateInvoiceItemRow(idx, 'price', e.target.value)
+                            }
+                            placeholder="12500000"
+                            className="w-full rounded-xl border border-slate-300 px-3 py-2 text-base text-slate-900 placeholder:text-slate-400 focus:border-blue-600 focus:outline-none"
+                          />
+                        </div>
+                      </div>
+                    </div>
+                  ))}
+
+                  <div className="flex items-center justify-between pt-1">
+                    <span className="text-xs font-bold text-slate-600">
+                      Total Tagihan Invoice
+                    </span>
+                    <span className="text-lg font-extrabold text-blue-700">
+                      {formatRupiah(draftInvoiceTotal)}
+                    </span>
+                  </div>
+                </div>
+
+                {/* Catatan Garansi */}
+                <div>
+                  <label className="mb-1 block text-xs font-bold text-slate-700">
+                    Keterangan / Syarat Garansi di Nota
+                  </label>
+                  <textarea
+                    rows={2}
+                    value={invNotes}
+                    onChange={(e) => setInvNotes(e.target.value)}
+                    className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-base text-slate-900 focus:border-blue-600 focus:outline-none"
+                  />
+                </div>
+
+                {/* Checkbox Otomatis Masuk Kas */}
+                <label className="flex cursor-pointer items-center gap-2.5 rounded-xl border border-emerald-200 bg-emerald-50/70 px-3.5 py-2.5 text-xs font-semibold text-emerald-800 select-none">
+                  <input
+                    type="checkbox"
+                    checked={autoRecordCash}
+                    onChange={(e) => setAutoRecordCash(e.target.checked)}
+                    className="h-4 w-4 rounded border-emerald-400 text-blue-600 focus:ring-blue-500"
+                  />
+                  <span>
+                    Catat otomatis ke <strong>Uang Masuk</strong> (Dashboard
+                    & Financial Reports)
+                  </span>
+                </label>
+
+                <div className="flex justify-end gap-2 border-t border-slate-100 pt-4">
+                  <button
+                    type="button"
+                    onClick={() => setIsCreateInvoiceOpen(false)}
+                    className="rounded-xl border border-slate-200 px-4 py-2.5 text-xs font-bold text-slate-600 hover:bg-slate-50"
+                  >
+                    Batal
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={savingInvoice}
+                    className="inline-flex items-center gap-1.5 rounded-xl bg-blue-600 px-5 py-2.5 text-xs font-bold text-white shadow-md shadow-blue-600/20 hover:bg-blue-700 disabled:opacity-60"
+                  >
+                    <Printer className="h-4 w-4" />
+                    <span>
+                      {savingInvoice
+                        ? 'Menyimpan...'
+                        : 'Simpan & Lihat Nota PDF'}
+                    </span>
+                  </button>
+                </div>
+              </form>
+            </div>
+          </div>
+        )}
+      </div>
+
+      {/* ================= MODAL PREVIEW & CETAK PDF INVOICE ================= */}
+      {previewInvoice && (
+        <div className="fixed inset-0 z-50 flex flex-col items-center overflow-y-auto bg-slate-900/60 p-4 backdrop-blur-xs print:static print:inset-auto print:block print:bg-white print:p-0">
+          {/* Action Toolbar Atas (Sembunyi saat Print PDF) */}
+          <div className="mb-4 flex w-full max-w-3xl flex-wrap items-center justify-between gap-3 rounded-2xl bg-white px-5 py-3 shadow-xl print:hidden">
+            <div className="flex items-center gap-2">
+              <span className="text-xs font-extrabold text-slate-800">
+                Preview Nota: {previewInvoice.invoice_number}
+              </span>
+            </div>
+
+            <div className="flex items-center gap-2">
+              <a
+                href={buildCustomerWaLink(previewInvoice)}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-1.5 rounded-xl border border-emerald-200 bg-emerald-50 px-3.5 py-2 text-xs font-bold text-emerald-700 transition hover:bg-emerald-600 hover:text-white"
+              >
+                <MessageCircle className="h-3.5 w-3.5" />
+                <span>Kirim ke WA</span>
+              </a>
+
+              <button
+                type="button"
+                onClick={() => window.print()}
+                className="inline-flex items-center gap-1.5 rounded-xl bg-blue-600 px-4 py-2 text-xs font-bold text-white shadow-sm transition hover:bg-blue-700"
+              >
+                <Printer className="h-3.5 w-3.5" />
+                <span>Cetak / Simpan PDF</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setPreviewInvoice(null)}
+                className="rounded-xl border border-slate-200 p-2 text-slate-500 hover:bg-slate-100"
               >
                 <X className="h-4 w-4" />
               </button>
             </div>
+          </div>
 
-            <div className="mt-4 space-y-2.5 text-xs">
-              <div className="flex justify-between">
-                <span className="text-slate-400">Jenis Arus</span>
-                <span
-                  className={`font-bold ${
-                    selectedTx.type === 'IN'
-                      ? 'text-emerald-600'
-                      : 'text-rose-600'
-                  }`}
-                >
-                  {selectedTx.type === 'IN' ? 'Uang Masuk' : 'Uang Keluar'}
-                </span>
-              </div>
-              <div className="flex justify-between">
-                <span className="text-slate-400">Tanggal</span>
-                <span className="font-semibold text-slate-800">
-                  {selectedTx.transaction_date}
-                </span>
-              </div>
-              <div className="flex justify-between">
-                <span className="text-slate-400">Kategori</span>
-                <span className="font-semibold text-slate-800">
-                  {selectedTx.category}
-                </span>
-              </div>
-              <div className="flex justify-between">
-                <span className="text-slate-400">Unit / Keterangan</span>
-                <span className="font-bold text-slate-900">
-                  {selectedTx.title}
-                </span>
-              </div>
-              <div className="flex justify-between">
-                <span className="text-slate-400">IMEI / SN</span>
-                <span className="font-mono text-slate-700">
-                  {selectedTx.imei || '-'}
-                </span>
-              </div>
-              <div className="flex justify-between">
-                <span className="text-slate-400">Metode Bayar</span>
-                <span className="font-semibold text-slate-800">
-                  {selectedTx.payment_method}
-                </span>
-              </div>
-              <div className="flex justify-between">
-                <span className="text-slate-400">Catatan</span>
-                <span className="text-right text-slate-700">
-                  {selectedTx.notes || '-'}
-                </span>
+          {/* KERTAS NOTA / INVOICE IRSAND GADGET */}
+          <div
+            id="printable-invoice"
+            className="w-full max-w-3xl rounded-3xl border border-slate-200 bg-white p-8 text-slate-900 shadow-2xl sm:p-10 print:max-w-none print:rounded-none print:border-0 print:p-6 print:shadow-none"
+          >
+            {/* Header Kop Toko */}
+            <div className="flex flex-col justify-between gap-6 border-b-2 border-blue-600 pb-6 sm:flex-row sm:items-start">
+              <div className="flex items-center gap-3.5">
+                <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-blue-600 text-white">
+                  <Smartphone className="h-6 w-6" />
+                </div>
+                <div>
+                  <h2 className="text-xl font-extrabold tracking-tight text-slate-900 uppercase">
+                    IRSAND GADGET
+                  </h2>
+                  <p className="text-xs font-semibold text-blue-600">
+                    Jual Beli & Tukar Tambah Smartphone Terpercaya
+                  </p>
+                  <p className="mt-0.5 text-[11px] text-slate-500">
+                    Instagram: @irsand.gadget • Official Store Receipt
+                  </p>
+                </div>
               </div>
 
-              <div className="mt-3 flex items-center justify-between border-t border-slate-100 pt-3">
-                <span className="font-bold text-slate-500">Total Nominal</span>
-                <span className="text-base font-extrabold text-blue-600">
-                  {formatRupiah(selectedTx.amount)}
+              <div className="text-left sm:text-right">
+                <span className="inline-block rounded-lg bg-blue-50 px-3 py-1 text-xs font-extrabold tracking-wider text-blue-700 uppercase">
+                  INVOICE PENJUALAN
                 </span>
+                <p className="mt-2 text-sm font-extrabold text-slate-900">
+                  {previewInvoice.invoice_number}
+                </p>
+                <p className="text-xs text-slate-500">
+                  Tanggal: {previewInvoice.invoice_date}
+                </p>
               </div>
             </div>
 
-            <button
-              type="button"
-              onClick={() => setSelectedTx(null)}
-              className="mt-5 w-full rounded-xl bg-slate-900 py-2.5 text-xs font-bold text-white hover:bg-slate-800"
-            >
-              Tutup
-            </button>
+            {/* Info Pembeli & Pembayaran */}
+            <div className="mt-6 grid gap-4 rounded-2xl bg-slate-50/90 p-5 sm:grid-cols-2">
+              <div>
+                <p className="text-[10px] font-bold tracking-wider text-slate-400 uppercase">
+                  DITAGIHKAN KEPADA
+                </p>
+                <p className="mt-1 text-base font-extrabold text-slate-900">
+                  {previewInvoice.customer_name}
+                </p>
+                <p className="mt-0.5 text-xs text-slate-600">
+                  Telp / WA: {previewInvoice.customer_phone || '-'}
+                </p>
+              </div>
+
+              <div className="sm:text-right">
+                <p className="text-[10px] font-bold tracking-wider text-slate-400 uppercase">
+                  STATUS & PEMBAYARAN
+                </p>
+                <div className="mt-1.5 flex items-center gap-2 sm:justify-end">
+                  <span
+                    className={`rounded-md px-2.5 py-0.5 text-xs font-extrabold uppercase ${
+                      previewInvoice.status === 'LUNAS'
+                        ? 'bg-emerald-100 text-emerald-700'
+                        : 'bg-amber-100 text-amber-700'
+                    }`}
+                  >
+                    {previewInvoice.status}
+                  </span>
+                  <span className="rounded-md bg-blue-100 px-2.5 py-0.5 text-xs font-bold text-blue-700 uppercase">
+                    {previewInvoice.payment_method}
+                  </span>
+                </div>
+              </div>
+            </div>
+
+            {/* Tabel Item Unit HP */}
+            <div className="mt-6 overflow-x-auto">
+              <table className="w-full border-collapse text-left">
+                <thead>
+                  <tr className="border-b-2 border-slate-200 text-[11px] font-extrabold tracking-wider text-slate-500 uppercase">
+                    <th className="py-3 pr-3">NO</th>
+                    <th className="py-3 pr-3">UNIT HP / SPESIFIKASI</th>
+                    <th className="py-3 pr-3">KONDISI</th>
+                    <th className="py-3 pr-3">GARANSI</th>
+                    <th className="py-3 pr-3 text-center">QTY</th>
+                    <th className="py-3 text-right">HARGA</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100 text-xs">
+                  {previewInvoice.items.map((it, i) => (
+                    <tr key={i}>
+                      <td className="py-3.5 pr-3 font-semibold text-slate-500">
+                        {i + 1}
+                      </td>
+                      <td className="py-3.5 pr-3">
+                        <p className="font-extrabold text-slate-900 uppercase">
+                          {it.item_name}
+                        </p>
+                        {it.imei_sn && (
+                          <p className="mt-0.5 font-mono text-[11px] text-slate-500">
+                            IMEI / SN: {it.imei_sn}
+                          </p>
+                        )}
+                      </td>
+                      <td className="py-3.5 pr-3 font-semibold text-slate-700">
+                        {it.condition}
+                      </td>
+                      <td className="py-3.5 pr-3 font-semibold text-blue-600">
+                        {it.warranty}
+                      </td>
+                      <td className="py-3.5 pr-3 text-center font-bold text-slate-800">
+                        {it.qty}
+                      </td>
+                      <td className="py-3.5 text-right font-extrabold text-slate-900">
+                        {formatRupiah(it.price * it.qty)}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+
+            {/* Total Pembayaran */}
+            <div className="mt-6 flex justify-end border-t-2 border-slate-200 pt-4">
+              <div className="w-full max-w-xs space-y-2">
+                <div className="flex items-center justify-between text-xs text-slate-500">
+                  <span>Subtotal</span>
+                  <span>{formatRupiah(previewInvoice.total_amount)}</span>
+                </div>
+                <div className="flex items-center justify-between rounded-xl bg-blue-600 px-4 py-3 text-white">
+                  <span className="text-xs font-bold uppercase">
+                    Total Bayar
+                  </span>
+                  <span className="text-base font-extrabold">
+                    {formatRupiah(previewInvoice.total_amount)}
+                  </span>
+                </div>
+              </div>
+            </div>
+
+            {/* Catatan & Tanda Tangan */}
+            <div className="mt-8 grid gap-6 border-t border-slate-100 pt-6 sm:grid-cols-12">
+              <div className="sm:col-span-7">
+                <div className="flex items-center gap-1.5 text-xs font-bold text-slate-700">
+                  <ShieldCheck className="h-4 w-4 text-blue-600" />
+                  <span>Catatan & Ketentuan Garansi</span>
+                </div>
+                <p className="mt-1.5 text-[11px] leading-relaxed text-slate-500">
+                  {previewInvoice.notes || '-'}
+                </p>
+              </div>
+
+              <div className="flex justify-between gap-6 text-center text-xs sm:col-span-5 sm:justify-end">
+                <div>
+                  <p className="text-slate-400">Pembeli,</p>
+                  <div className="h-14" />
+                  <p className="border-t border-slate-300 px-3 pt-1 font-bold text-slate-800">
+                    {previewInvoice.customer_name}
+                  </p>
+                </div>
+
+                <div>
+                  <p className="text-slate-400">Hormat Kami,</p>
+                  <div className="h-14" />
+                  <p className="border-t border-slate-300 px-3 pt-1 font-bold text-blue-600">
+                    IRSAND GADGET
+                  </p>
+                </div>
+              </div>
+            </div>
           </div>
         </div>
       )}
-    </div>
+    </>
   );
 }
