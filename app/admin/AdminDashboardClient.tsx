@@ -7,6 +7,7 @@ import {
   LayoutDashboard,
   BarChart3,
   FileText,
+  Globe,
   User,
   LogOut,
   Wallet,
@@ -30,8 +31,11 @@ import {
   KeyRound,
   Store,
   AlertCircle,
+  RotateCcw,
+  Sparkles,
 } from 'lucide-react';
 import SignaturePad from './SignaturePad';
+import type { LandingContent, ShowcaseItem } from '../../lib/landing';
 
 export interface TransactionItem {
   id: number;
@@ -113,9 +117,10 @@ function generateInvoiceNo(count: number) {
   return `INV-IG-${y}${m}${d}-${seq}`;
 }
 
-type NavTab = 'dashboard' | 'reports' | 'invoice' | 'profile';
+type NavTab = 'dashboard' | 'reports' | 'invoice' | 'landing' | 'profile';
 type PeriodOption = '1M' | '3M' | '6M' | 'ALL';
 type PaperSize = 'A4' | 'A5';
+type ShowcaseKey = 'iphone' | 'android' | 'tradein';
 
 const PERIOD_LABELS: Record<PeriodOption, string> = {
   '1M': '1 Bulan Terakhir',
@@ -139,10 +144,14 @@ export default function AdminDashboardClient({
   initialTransactions,
   initialInvoices,
   initialProfile,
+  initialLanding,
+  defaultLanding,
 }: {
   initialTransactions: TransactionItem[];
   initialInvoices: InvoiceRecord[];
   initialProfile: AdminProfileData;
+  initialLanding: LandingContent;
+  defaultLanding: LandingContent;
 }) {
   const router = useRouter();
   const [activeNav, setActiveNav] = useState<NavTab>('dashboard');
@@ -152,6 +161,12 @@ export default function AdminDashboardClient({
     useState<TransactionItem[]>(initialTransactions);
   const [invoices, setInvoices] = useState<InvoiceRecord[]>(initialInvoices);
   const [profile, setProfile] = useState<AdminProfileData>(initialProfile);
+
+  // Landing Page Editor State
+  const [landingDraft, setLandingDraft] =
+    useState<LandingContent>(initialLanding);
+  const [editShowcaseTab, setEditShowcaseTab] = useState<ShowcaseKey>('iphone');
+  const [savingLanding, setSavingLanding] = useState(false);
 
   // Dashboard Filters
   const [searchQuery, setSearchQuery] = useState('');
@@ -256,6 +271,80 @@ export default function AdminDashboardClient({
   function showToast(msg: string) {
     setToast(msg);
     setTimeout(() => setToast(''), 3500);
+  }
+
+  function updateShowcaseField(
+    tab: ShowcaseKey,
+    field: keyof ShowcaseItem,
+    value: string
+  ) {
+    setLandingDraft((prev) => ({
+      ...prev,
+      showcase: {
+        ...prev.showcase,
+        [tab]: {
+          ...prev.showcase[tab],
+          [field]: value,
+        },
+      },
+    }));
+  }
+
+  function updateServiceCard(
+    index: 0 | 1 | 2,
+    field: 'title' | 'description',
+    value: string
+  ) {
+    setLandingDraft((prev) => {
+      const nextServices: LandingContent['services'] = [
+        { ...prev.services[0] },
+        { ...prev.services[1] },
+        { ...prev.services[2] },
+      ];
+      nextServices[index] = {
+        ...nextServices[index],
+        [field]: value,
+      };
+      return {
+        ...prev,
+        services: nextServices,
+      };
+    });
+  }
+
+  async function handleSaveLanding(e: React.FormEvent) {
+    e.preventDefault();
+    setSavingLanding(true);
+    try {
+      const res = await fetch('/api/admin/landing', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(landingDraft),
+      });
+      const data = await res.json();
+      if (res.ok && data.content) {
+        setLandingDraft(data.content);
+        showToast('Tampilan halaman depan berhasil diperbarui!');
+      } else {
+        alert(data.error || 'Gagal menyimpan tampilan landing page.');
+      }
+    } catch {
+      alert('Koneksi bermasalah.');
+    } finally {
+      setSavingLanding(false);
+    }
+  }
+
+  function handleResetLandingDraft() {
+    if (
+      !confirm(
+        'Kembalikan semua teks landing page ke pengaturan awal? Klik Simpan setelahnya untuk menerapkan.'
+      )
+    ) {
+      return;
+    }
+    setLandingDraft(defaultLanding);
+    showToast('Draft dikembalikan ke default. Klik Simpan Tampilan Web.');
   }
 
   function openAddModal(defaultType: 'IN' | 'OUT' = 'IN') {
@@ -755,30 +844,46 @@ export default function AdminDashboardClient({
     router.refresh();
   }
 
-  const navItems: { id: NavTab; label: string; icon: React.ReactNode }[] = [
+  const navItems: {
+    id: NavTab;
+    label: string;
+    mobileLabel: string;
+    icon: React.ReactNode;
+  }[] = [
     {
       id: 'dashboard',
       label: 'Dashboard',
+      mobileLabel: 'Home',
       icon: <LayoutDashboard className="h-4 w-4" />,
     },
     {
       id: 'reports',
       label: 'Reports',
+      mobileLabel: 'Reports',
       icon: <BarChart3 className="h-4 w-4" />,
     },
     {
       id: 'invoice',
       label: 'Invoice',
+      mobileLabel: 'Invoice',
       icon: <FileText className="h-4 w-4" />,
+    },
+    {
+      id: 'landing',
+      label: 'Tampilan Web',
+      mobileLabel: 'Web',
+      icon: <Globe className="h-4 w-4" />,
     },
     {
       id: 'profile',
       label: 'Profile',
+      mobileLabel: 'Profile',
       icon: <User className="h-4 w-4" />,
     },
   ];
 
   const isA5 = paperSize === 'A5';
+  const currentShowcaseDraft = landingDraft.showcase[editShowcaseTab];
 
   return (
     <>
@@ -882,6 +987,7 @@ export default function AdminDashboardClient({
                   {activeNav === 'dashboard' && 'Dashboard'}
                   {activeNav === 'reports' && 'Financial Reports'}
                   {activeNav === 'invoice' && 'Invoice & Nota'}
+                  {activeNav === 'landing' && 'Edit Tampilan Web'}
                   {activeNav === 'profile' && 'Profile Admin'}
                 </h1>
                 <p className="hidden text-xs text-slate-400 sm:block">
@@ -889,9 +995,11 @@ export default function AdminDashboardClient({
                     ? 'Laporan gabungan uang masuk & uang keluar per periode'
                     : activeNav === 'invoice'
                       ? `Buat dan cetak nota invoice resmi ${profile.store_name}`
-                      : activeNav === 'profile'
-                        ? 'Kelola identitas akun admin, informasi toko & password login'
-                        : `Ringkasan arus kas dan aktivitas penjualan ${profile.store_name}`}
+                      : activeNav === 'landing'
+                        ? 'Ubah teks halaman depan, etalase iPhone Inter X–16 & sosmed tanpa edit kode'
+                        : activeNav === 'profile'
+                          ? 'Kelola identitas akun admin, informasi toko & password login'
+                          : `Ringkasan arus kas dan aktivitas penjualan ${profile.store_name}`}
                 </p>
               </div>
             </div>
@@ -900,7 +1008,7 @@ export default function AdminDashboardClient({
               <Link
                 href="/"
                 target="_blank"
-                className="hidden items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs font-semibold text-slate-600 transition hover:border-blue-300 hover:text-blue-600 sm:inline-flex"
+                className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-600 transition hover:border-blue-300 hover:text-blue-600 sm:px-3.5"
               >
                 <span>Lihat Web</span>
                 <ExternalLink className="h-3.5 w-3.5" />
@@ -1064,7 +1172,7 @@ export default function AdminDashboardClient({
                     </div>
                   </div>
 
-                  {/* TAMPILAN KARTU BERTUMPUK KHUSUS HP (TANPA GESER KANAN-KIRI) */}
+                  {/* TAMPILAN KARTU BERTUMPUK KHUSUS HP */}
                   <div className="divide-y divide-slate-100 md:hidden">
                     {dashboardTransactions.length === 0 ? (
                       <div className="px-5 py-12 text-center text-xs text-slate-400">
@@ -1076,8 +1184,10 @@ export default function AdminDashboardClient({
                       </div>
                     ) : (
                       dashboardTransactions.map((item) => (
-                        <div key={item.id} className="p-4 transition hover:bg-blue-50/20">
-                          {/* Baris Atas: Badge Arus + Metode di Kiri, Ref & Tanggal di Kanan */}
+                        <div
+                          key={item.id}
+                          className="p-4 transition hover:bg-blue-50/20"
+                        >
                           <div className="flex items-center justify-between gap-2">
                             <span
                               className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-bold ${
@@ -1096,7 +1206,6 @@ export default function AdminDashboardClient({
                             </span>
                           </div>
 
-                          {/* Baris Tengah: Nama Unit HP & IMEI */}
                           <div className="mt-2.5">
                             <p className="text-sm font-extrabold text-slate-900 uppercase">
                               {item.title}
@@ -1106,7 +1215,6 @@ export default function AdminDashboardClient({
                             </p>
                           </div>
 
-                          {/* Baris Bawah: Kategori & Catatan di Kiri, Nominal & Tombol Aksi di Kanan */}
                           <div className="mt-3 flex items-end justify-between gap-3 border-t border-slate-100 pt-2.5">
                             <div className="min-w-0 flex-1">
                               <p className="truncate text-xs font-bold text-slate-800">
@@ -1413,7 +1521,7 @@ export default function AdminDashboardClient({
                     </div>
                   </div>
 
-                  {/* TAMPILAN KARTU BERTUMPUK KHUSUS HP (DETAILED BREAKDOWN) */}
+                  {/* TAMPILAN KARTU BERTUMPUK KHUSUS HP */}
                   <div className="divide-y divide-slate-100 md:hidden print:hidden">
                     {reportBreakdownRows.length === 0 ? (
                       <div className="px-5 py-12 text-center text-xs text-slate-400">
@@ -1426,7 +1534,6 @@ export default function AdminDashboardClient({
                     ) : (
                       reportBreakdownRows.map((item) => (
                         <div key={item.id} className="p-4">
-                          {/* Baris Atas: Jenis Arus + Kategori di Kiri, Tanggal di Kanan */}
                           <div className="flex items-center justify-between gap-2">
                             <span
                               className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-bold ${
@@ -1444,7 +1551,6 @@ export default function AdminDashboardClient({
                             </span>
                           </div>
 
-                          {/* Baris Tengah: Nama Unit & Ref/IMEI */}
                           <div className="mt-2.5">
                             <p className="text-sm font-extrabold text-slate-900 uppercase">
                               {item.title}
@@ -1455,7 +1561,6 @@ export default function AdminDashboardClient({
                             </p>
                           </div>
 
-                          {/* Baris Bawah: Metode/Catatan & Nominal */}
                           <div className="mt-3 flex items-center justify-between gap-2 border-t border-slate-100 pt-2.5">
                             <p className="truncate text-xs text-slate-500">
                               {item.notes || item.payment_method}
@@ -1598,7 +1703,7 @@ export default function AdminDashboardClient({
                   </div>
                 </div>
 
-                {/* TAMPILAN KARTU BERTUMPUK KHUSUS HP (DAFTAR INVOICE) */}
+                {/* TAMPILAN KARTU BERTUMPUK KHUSUS HP */}
                 <div className="divide-y divide-slate-100 md:hidden">
                   {filteredInvoices.length === 0 ? (
                     <div className="px-5 py-12 text-center text-xs text-slate-400">
@@ -1613,8 +1718,10 @@ export default function AdminDashboardClient({
                       const firstItem = inv.items[0];
                       const extraCount = inv.items.length - 1;
                       return (
-                        <div key={inv.id} className="p-4 transition hover:bg-blue-50/20">
-                          {/* Baris Atas: Nomor Invoice & Tanggal di Kiri, Status & TTD di Kanan */}
+                        <div
+                          key={inv.id}
+                          className="p-4 transition hover:bg-blue-50/20"
+                        >
                           <div className="flex flex-wrap items-center justify-between gap-2">
                             <span className="rounded-full bg-blue-50 px-2.5 py-0.5 text-[11px] font-bold text-blue-700">
                               {inv.invoice_number} • {inv.invoice_date}
@@ -1638,7 +1745,6 @@ export default function AdminDashboardClient({
                             </div>
                           </div>
 
-                          {/* Baris Tengah: Nama Pembeli & No WA */}
                           <div className="mt-2.5">
                             <p className="text-sm font-extrabold text-slate-900">
                               {inv.customer_name}
@@ -1648,7 +1754,6 @@ export default function AdminDashboardClient({
                             </p>
                           </div>
 
-                          {/* Baris Bawah: Unit HP + IMEI di Kiri, Total + Tombol Aksi di Kanan */}
                           <div className="mt-3 flex items-end justify-between gap-2 border-t border-slate-100 pt-2.5">
                             <div className="min-w-0 flex-1">
                               <p className="truncate text-xs font-extrabold text-slate-800 uppercase">
@@ -1840,7 +1945,710 @@ export default function AdminDashboardClient({
               </section>
             )}
 
-            {/* ================= VIEW 4: PROFILE ADMIN & GANTI PASSWORD ================= */}
+            {/* ================= VIEW 4: EDITOR TAMPILAN WEB (LANDING PAGE) ================= */}
+            {activeNav === 'landing' && (
+              <form onSubmit={handleSaveLanding} className="space-y-6">
+                {/* Bar Atas Simpan & Reset */}
+                <section className="flex flex-col justify-between gap-4 rounded-3xl border border-blue-100 bg-white p-5 shadow-2xs sm:flex-row sm:items-center sm:p-6">
+                  <div className="flex items-center gap-3">
+                    <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-blue-50 text-blue-600">
+                      <Sparkles className="h-5 w-5" />
+                    </div>
+                    <div>
+                      <h2 className="text-base font-extrabold text-slate-900">
+                        Pengaturan Halaman Utama (Landing Page)
+                      </h2>
+                      <p className="mt-0.5 text-xs text-slate-400">
+                        Semua perubahan langsung tampil di halaman depan publik
+                        setelah disimpan
+                      </p>
+                    </div>
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-2.5">
+                    <button
+                      type="button"
+                      onClick={handleResetLandingDraft}
+                      className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-xs font-bold text-slate-600 transition hover:bg-slate-50"
+                    >
+                      <RotateCcw className="h-3.5 w-3.5" />
+                      <span>Reset Default</span>
+                    </button>
+
+                    <button
+                      type="submit"
+                      disabled={savingLanding}
+                      className="inline-flex items-center gap-1.5 rounded-xl bg-blue-600 px-5 py-2.5 text-xs font-bold text-white shadow-sm shadow-blue-600/20 transition hover:bg-blue-700 disabled:opacity-60"
+                    >
+                      <CheckCircle2 className="h-4 w-4" />
+                      <span>
+                        {savingLanding
+                          ? 'Menyimpan...'
+                          : 'Simpan Tampilan Web'}
+                      </span>
+                    </button>
+                  </div>
+                </section>
+
+                {/* Grid 2 Kolom: Hero & Sosmed */}
+                <div className="grid gap-6 lg:grid-cols-12">
+                  {/* Kiri: Hero Section */}
+                  <section className="space-y-4 rounded-3xl border border-slate-200/70 bg-white p-5 shadow-2xs sm:p-6 lg:col-span-7">
+                    <h3 className="border-b border-slate-100 pb-3 text-sm font-extrabold text-slate-900">
+                      1. Bagian Atas (Hero Banner)
+                    </h3>
+
+                    <div>
+                      <label className="mb-1 block text-xs font-bold text-slate-700">
+                        Nama Toko di Navbar & Footer
+                      </label>
+                      <input
+                        type="text"
+                        required
+                        value={landingDraft.storeName}
+                        onChange={(e) =>
+                          setLandingDraft({
+                            ...landingDraft,
+                            storeName: e.target.value,
+                          })
+                        }
+                        className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-base font-bold text-slate-900 focus:border-blue-600 focus:outline-none"
+                      />
+                    </div>
+
+                    <div className="grid gap-3 sm:grid-cols-2">
+                      <div>
+                        <label className="mb-1 block text-xs font-bold text-slate-700">
+                          Judul Utama (Tebal)
+                        </label>
+                        <input
+                          type="text"
+                          required
+                          value={landingDraft.heroTitleMain}
+                          onChange={(e) =>
+                            setLandingDraft({
+                              ...landingDraft,
+                              heroTitleMain: e.target.value,
+                            })
+                          }
+                          className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-base text-slate-900 focus:border-blue-600 focus:outline-none"
+                        />
+                      </div>
+
+                      <div>
+                        <label className="mb-1 block text-xs font-bold text-slate-700">
+                          Judul Aksen (Garis Bawah)
+                        </label>
+                        <input
+                          type="text"
+                          required
+                          value={landingDraft.heroTitleAccent}
+                          onChange={(e) =>
+                            setLandingDraft({
+                              ...landingDraft,
+                              heroTitleAccent: e.target.value,
+                            })
+                          }
+                          className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-base text-slate-900 focus:border-blue-600 focus:outline-none"
+                        />
+                      </div>
+                    </div>
+
+                    <div>
+                      <label className="mb-1 block text-xs font-bold text-slate-700">
+                        Deskripsi Utama Hero
+                      </label>
+                      <textarea
+                        rows={3}
+                        required
+                        value={landingDraft.heroDescription}
+                        onChange={(e) =>
+                          setLandingDraft({
+                            ...landingDraft,
+                            heroDescription: e.target.value,
+                          })
+                        }
+                        className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-base text-slate-900 focus:border-blue-600 focus:outline-none"
+                      />
+                    </div>
+
+                    <div>
+                      <label className="mb-1 block text-xs font-bold text-slate-700">
+                        Teks Highlight Kecil di Bawah Tombol
+                      </label>
+                      <input
+                        type="text"
+                        value={landingDraft.heroSubtext}
+                        onChange={(e) =>
+                          setLandingDraft({
+                            ...landingDraft,
+                            heroSubtext: e.target.value,
+                          })
+                        }
+                        className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-base text-slate-900 focus:border-blue-600 focus:outline-none"
+                      />
+                    </div>
+                  </section>
+
+                  {/* Kanan: WhatsApp, Instagram & TikTok */}
+                  <section className="space-y-4 rounded-3xl border border-slate-200/70 bg-white p-5 shadow-2xs sm:p-6 lg:col-span-5">
+                    <h3 className="border-b border-slate-100 pb-3 text-sm font-extrabold text-slate-900">
+                      2. Kontak WhatsApp & Sosial Media
+                    </h3>
+
+                    <div>
+                      <label className="mb-1 block text-xs font-bold text-slate-700">
+                        Nomor WhatsApp Order (Format 628xxx)
+                      </label>
+                      <input
+                        type="tel"
+                        required
+                        value={landingDraft.whatsappNumber}
+                        onChange={(e) =>
+                          setLandingDraft({
+                            ...landingDraft,
+                            whatsappNumber: e.target.value,
+                          })
+                        }
+                        placeholder="6281234567890"
+                        className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-base text-slate-900 focus:border-blue-600 focus:outline-none"
+                      />
+                    </div>
+
+                    <div className="grid gap-3 sm:grid-cols-2">
+                      <div>
+                        <label className="mb-1 block text-xs font-bold text-slate-700">
+                          Username Instagram
+                        </label>
+                        <input
+                          type="text"
+                          value={landingDraft.instagramHandle}
+                          onChange={(e) =>
+                            setLandingDraft({
+                              ...landingDraft,
+                              instagramHandle: e.target.value,
+                            })
+                          }
+                          placeholder="@irsand.gadget"
+                          className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-base text-slate-900 focus:border-blue-600 focus:outline-none"
+                        />
+                      </div>
+
+                      <div>
+                        <label className="mb-1 block text-xs font-bold text-slate-700">
+                          Link URL Instagram
+                        </label>
+                        <input
+                          type="url"
+                          value={landingDraft.instagramUrl}
+                          onChange={(e) =>
+                            setLandingDraft({
+                              ...landingDraft,
+                              instagramUrl: e.target.value,
+                            })
+                          }
+                          placeholder="https://instagram.com/..."
+                          className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-base text-slate-900 focus:border-blue-600 focus:outline-none"
+                        />
+                      </div>
+                    </div>
+
+                    <div className="grid gap-3 sm:grid-cols-2">
+                      <div>
+                        <label className="mb-1 block text-xs font-bold text-slate-700">
+                          Username TikTok
+                        </label>
+                        <input
+                          type="text"
+                          value={landingDraft.tiktokHandle}
+                          onChange={(e) =>
+                            setLandingDraft({
+                              ...landingDraft,
+                              tiktokHandle: e.target.value,
+                            })
+                          }
+                          placeholder="@irsand.gadget"
+                          className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-base text-slate-900 focus:border-blue-600 focus:outline-none"
+                        />
+                      </div>
+
+                      <div>
+                        <label className="mb-1 block text-xs font-bold text-slate-700">
+                          Link URL TikTok
+                        </label>
+                        <input
+                          type="url"
+                          value={landingDraft.tiktokUrl}
+                          onChange={(e) =>
+                            setLandingDraft({
+                              ...landingDraft,
+                              tiktokUrl: e.target.value,
+                            })
+                          }
+                          placeholder="https://tiktok.com/@..."
+                          className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-base text-slate-900 focus:border-blue-600 focus:outline-none"
+                        />
+                      </div>
+                    </div>
+
+                    <div>
+                      <label className="mb-1 block text-xs font-bold text-slate-700">
+                        Tagline Footer
+                      </label>
+                      <input
+                        type="text"
+                        value={landingDraft.footerTagline}
+                        onChange={(e) =>
+                          setLandingDraft({
+                            ...landingDraft,
+                            footerTagline: e.target.value,
+                          })
+                        }
+                        className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-base text-slate-900 focus:border-blue-600 focus:outline-none"
+                      />
+                    </div>
+
+                    <div>
+                      <label className="mb-1 block text-xs font-bold text-slate-700">
+                        Deskripsi Footer
+                      </label>
+                      <textarea
+                        rows={2}
+                        value={landingDraft.footerDescription}
+                        onChange={(e) =>
+                          setLandingDraft({
+                            ...landingDraft,
+                            footerDescription: e.target.value,
+                          })
+                        }
+                        className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-base text-slate-900 focus:border-blue-600 focus:outline-none"
+                      />
+                    </div>
+                  </section>
+                </div>
+
+                {/* Section 3: Editor 3 Tab Etalase Interaktif */}
+                <section className="space-y-4 rounded-3xl border border-slate-200/70 bg-white p-5 shadow-2xs sm:p-6">
+                  <div className="flex flex-col justify-between gap-3 border-b border-slate-100 pb-4 sm:flex-row sm:items-center">
+                    <div>
+                      <h3 className="text-sm font-extrabold text-slate-900">
+                        3. Etalase Interaktif & Mockup Layar HP
+                      </h3>
+                      <p className="text-xs text-slate-400">
+                        Pilih tab kategori di samping untuk mengedit isi masing-masing
+                        etalase
+                      </p>
+                    </div>
+
+                    <div className="flex rounded-xl bg-slate-100 p-1">
+                      {(
+                        [
+                          { id: 'iphone', name: 'Tab 1 (iPhone)' },
+                          { id: 'android', name: 'Tab 2 (Android)' },
+                          { id: 'tradein', name: 'Tab 3 (Trade-In)' },
+                        ] as { id: ShowcaseKey; name: string }[]
+                      ).map((t) => (
+                        <button
+                          key={t.id}
+                          type="button"
+                          onClick={() => setEditShowcaseTab(t.id)}
+                          className={`rounded-lg px-3 py-1.5 text-xs font-bold transition ${
+                            editShowcaseTab === t.id
+                              ? 'bg-blue-600 text-white shadow-2xs'
+                              : 'text-slate-600 hover:text-slate-900'
+                          }`}
+                        >
+                          {t.name}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+
+                  <div className="grid gap-4 sm:grid-cols-2">
+                    <div>
+                      <label className="mb-1 block text-xs font-bold text-slate-700">
+                        Nama Tombol Tab
+                      </label>
+                      <input
+                        type="text"
+                        value={currentShowcaseDraft.label}
+                        onChange={(e) =>
+                          updateShowcaseField(
+                            editShowcaseTab,
+                            'label',
+                            e.target.value
+                          )
+                        }
+                        className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-base text-slate-900 focus:border-blue-600 focus:outline-none"
+                      />
+                    </div>
+
+                    <div>
+                      <label className="mb-1 block text-xs font-bold text-slate-700">
+                        Badge Promo Atas
+                      </label>
+                      <input
+                        type="text"
+                        value={currentShowcaseDraft.badge}
+                        onChange={(e) =>
+                          updateShowcaseField(
+                            editShowcaseTab,
+                            'badge',
+                            e.target.value
+                          )
+                        }
+                        className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-base text-slate-900 focus:border-blue-600 focus:outline-none"
+                      />
+                    </div>
+                  </div>
+
+                  <div className="grid gap-4 sm:grid-cols-2">
+                    <div>
+                      <label className="mb-1 block text-xs font-bold text-slate-700">
+                        Judul Utama Etalase
+                      </label>
+                      <input
+                        type="text"
+                        value={currentShowcaseDraft.headline}
+                        onChange={(e) =>
+                          updateShowcaseField(
+                            editShowcaseTab,
+                            'headline',
+                            e.target.value
+                          )
+                        }
+                        className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-base text-slate-900 focus:border-blue-600 focus:outline-none"
+                      />
+                    </div>
+
+                    <div>
+                      <label className="mb-1 block text-xs font-bold text-slate-700">
+                        Pesan Chat WA Otomatis
+                      </label>
+                      <input
+                        type="text"
+                        value={currentShowcaseDraft.waMessage}
+                        onChange={(e) =>
+                          updateShowcaseField(
+                            editShowcaseTab,
+                            'waMessage',
+                            e.target.value
+                          )
+                        }
+                        className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-base text-slate-900 focus:border-blue-600 focus:outline-none"
+                      />
+                    </div>
+                  </div>
+
+                  <div>
+                    <label className="mb-1 block text-xs font-bold text-slate-700">
+                      Deskripsi Etalase
+                    </label>
+                    <textarea
+                      rows={2}
+                      value={currentShowcaseDraft.description}
+                      onChange={(e) =>
+                        updateShowcaseField(
+                          editShowcaseTab,
+                          'description',
+                          e.target.value
+                        )
+                      }
+                      className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-base text-slate-900 focus:border-blue-600 focus:outline-none"
+                    />
+                  </div>
+
+                  {/* Mockup Layar HP & 3 Baris QC */}
+                  <div className="rounded-2xl border border-blue-100 bg-blue-50/40 p-4 space-y-3">
+                    <p className="text-xs font-extrabold text-blue-700 uppercase">
+                      Isi Layar Mockup HP (Kiri)
+                    </p>
+
+                    <div className="grid gap-3 sm:grid-cols-2">
+                      <div>
+                        <label className="mb-1 block text-[11px] font-bold text-slate-600">
+                          Judul Unit di Mockup HP
+                        </label>
+                        <input
+                          type="text"
+                          value={currentShowcaseDraft.phoneTitle}
+                          onChange={(e) =>
+                            updateShowcaseField(
+                              editShowcaseTab,
+                              'phoneTitle',
+                              e.target.value
+                            )
+                          }
+                          className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-base text-slate-900 focus:border-blue-600 focus:outline-none"
+                        />
+                      </div>
+                      <div>
+                        <label className="mb-1 block text-[11px] font-bold text-slate-600">
+                          Subjudul Unit di Mockup HP
+                        </label>
+                        <input
+                          type="text"
+                          value={currentShowcaseDraft.phoneSubtitle}
+                          onChange={(e) =>
+                            updateShowcaseField(
+                              editShowcaseTab,
+                              'phoneSubtitle',
+                              e.target.value
+                            )
+                          }
+                          className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-base text-slate-900 focus:border-blue-600 focus:outline-none"
+                        />
+                      </div>
+                    </div>
+
+                    <div className="grid gap-3 sm:grid-cols-3">
+                      <div className="space-y-1.5 rounded-xl bg-white p-3 border border-slate-200/80">
+                        <input
+                          type="text"
+                          value={currentShowcaseDraft.metric1Label}
+                          onChange={(e) =>
+                            updateShowcaseField(
+                              editShowcaseTab,
+                              'metric1Label',
+                              e.target.value
+                            )
+                          }
+                          placeholder="Label 1"
+                          className="w-full rounded-lg border border-slate-200 px-2.5 py-1.5 text-base text-slate-600 focus:border-blue-600 focus:outline-none"
+                        />
+                        <input
+                          type="text"
+                          value={currentShowcaseDraft.metric1Value}
+                          onChange={(e) =>
+                            updateShowcaseField(
+                              editShowcaseTab,
+                              'metric1Value',
+                              e.target.value
+                            )
+                          }
+                          placeholder="Nilai 1"
+                          className="w-full rounded-lg border border-slate-200 px-2.5 py-1.5 text-base font-bold text-slate-900 focus:border-blue-600 focus:outline-none"
+                        />
+                      </div>
+
+                      <div className="space-y-1.5 rounded-xl bg-white p-3 border border-slate-200/80">
+                        <input
+                          type="text"
+                          value={currentShowcaseDraft.metric2Label}
+                          onChange={(e) =>
+                            updateShowcaseField(
+                              editShowcaseTab,
+                              'metric2Label',
+                              e.target.value
+                            )
+                          }
+                          placeholder="Label 2"
+                          className="w-full rounded-lg border border-slate-200 px-2.5 py-1.5 text-base text-slate-600 focus:border-blue-600 focus:outline-none"
+                        />
+                        <input
+                          type="text"
+                          value={currentShowcaseDraft.metric2Value}
+                          onChange={(e) =>
+                            updateShowcaseField(
+                              editShowcaseTab,
+                              'metric2Value',
+                              e.target.value
+                            )
+                          }
+                          placeholder="Nilai 2"
+                          className="w-full rounded-lg border border-slate-200 px-2.5 py-1.5 text-base font-bold text-slate-900 focus:border-blue-600 focus:outline-none"
+                        />
+                      </div>
+
+                      <div className="space-y-1.5 rounded-xl bg-white p-3 border border-slate-200/80">
+                        <input
+                          type="text"
+                          value={currentShowcaseDraft.metric3Label}
+                          onChange={(e) =>
+                            updateShowcaseField(
+                              editShowcaseTab,
+                              'metric3Label',
+                              e.target.value
+                            )
+                          }
+                          placeholder="Label 3"
+                          className="w-full rounded-lg border border-slate-200 px-2.5 py-1.5 text-base text-slate-600 focus:border-blue-600 focus:outline-none"
+                        />
+                        <input
+                          type="text"
+                          value={currentShowcaseDraft.metric3Value}
+                          onChange={(e) =>
+                            updateShowcaseField(
+                              editShowcaseTab,
+                              'metric3Value',
+                              e.target.value
+                            )
+                          }
+                          placeholder="Nilai 3"
+                          className="w-full rounded-lg border border-slate-200 px-2.5 py-1.5 text-base font-bold text-slate-900 focus:border-blue-600 focus:outline-none"
+                        />
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* 2 Kotak Highlight Kanan */}
+                  <div className="grid gap-3 sm:grid-cols-2">
+                    <div className="space-y-2 rounded-2xl border border-slate-200 p-3.5">
+                      <p className="text-[11px] font-bold text-slate-400 uppercase">
+                        Kotak Keunggulan 1
+                      </p>
+                      <input
+                        type="text"
+                        value={currentShowcaseDraft.highlight1Title}
+                        onChange={(e) =>
+                          updateShowcaseField(
+                            editShowcaseTab,
+                            'highlight1Title',
+                            e.target.value
+                          )
+                        }
+                        className="w-full rounded-xl border border-slate-300 px-3 py-2 text-base font-bold text-slate-900 focus:border-blue-600 focus:outline-none"
+                      />
+                      <input
+                        type="text"
+                        value={currentShowcaseDraft.highlight1Desc}
+                        onChange={(e) =>
+                          updateShowcaseField(
+                            editShowcaseTab,
+                            'highlight1Desc',
+                            e.target.value
+                          )
+                        }
+                        className="w-full rounded-xl border border-slate-300 px-3 py-2 text-base text-slate-600 focus:border-blue-600 focus:outline-none"
+                      />
+                    </div>
+
+                    <div className="space-y-2 rounded-2xl border border-slate-200 p-3.5">
+                      <p className="text-[11px] font-bold text-slate-400 uppercase">
+                        Kotak Keunggulan 2
+                      </p>
+                      <input
+                        type="text"
+                        value={currentShowcaseDraft.highlight2Title}
+                        onChange={(e) =>
+                          updateShowcaseField(
+                            editShowcaseTab,
+                            'highlight2Title',
+                            e.target.value
+                          )
+                        }
+                        className="w-full rounded-xl border border-slate-300 px-3 py-2 text-base font-bold text-slate-900 focus:border-blue-600 focus:outline-none"
+                      />
+                      <input
+                        type="text"
+                        value={currentShowcaseDraft.highlight2Desc}
+                        onChange={(e) =>
+                          updateShowcaseField(
+                            editShowcaseTab,
+                            'highlight2Desc',
+                            e.target.value
+                          )
+                        }
+                        className="w-full rounded-xl border border-slate-300 px-3 py-2 text-base text-slate-600 focus:border-blue-600 focus:outline-none"
+                      />
+                    </div>
+                  </div>
+                </section>
+
+                {/* Section 4: 3 Kartu Layanan Bawah */}
+                <section className="space-y-4 rounded-3xl border border-slate-200/70 bg-white p-5 shadow-2xs sm:p-6">
+                  <h3 className="border-b border-slate-100 pb-3 text-sm font-extrabold text-slate-900">
+                    4. Bagian Keunggulan & 3 Kartu Layanan Bawah
+                  </h3>
+
+                  <div className="grid gap-4 sm:grid-cols-2">
+                    <div>
+                      <label className="mb-1 block text-xs font-bold text-slate-700">
+                        Judul Section Keunggulan
+                      </label>
+                      <input
+                        type="text"
+                        value={landingDraft.sectionTitle}
+                        onChange={(e) =>
+                          setLandingDraft({
+                            ...landingDraft,
+                            sectionTitle: e.target.value,
+                          })
+                        }
+                        className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-base text-slate-900 focus:border-blue-600 focus:outline-none"
+                      />
+                    </div>
+
+                    <div>
+                      <label className="mb-1 block text-xs font-bold text-slate-700">
+                        Subjudul Section Keunggulan
+                      </label>
+                      <input
+                        type="text"
+                        value={landingDraft.sectionSubtitle}
+                        onChange={(e) =>
+                          setLandingDraft({
+                            ...landingDraft,
+                            sectionSubtitle: e.target.value,
+                          })
+                        }
+                        className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-base text-slate-900 focus:border-blue-600 focus:outline-none"
+                      />
+                    </div>
+                  </div>
+
+                  <div className="grid gap-4 md:grid-cols-3">
+                    {([0, 1, 2] as const).map((idx) => (
+                      <div
+                        key={idx}
+                        className="space-y-2 rounded-2xl border border-slate-200 p-4"
+                      >
+                        <p className="text-[11px] font-extrabold text-blue-600 uppercase">
+                          Kartu Layanan #{idx + 1}
+                        </p>
+                        <input
+                          type="text"
+                          value={landingDraft.services[idx].title}
+                          onChange={(e) =>
+                            updateServiceCard(idx, 'title', e.target.value)
+                          }
+                          className="w-full rounded-xl border border-slate-300 px-3 py-2 text-base font-bold text-slate-900 focus:border-blue-600 focus:outline-none"
+                        />
+                        <textarea
+                          rows={3}
+                          value={landingDraft.services[idx].description}
+                          onChange={(e) =>
+                            updateServiceCard(
+                              idx,
+                              'description',
+                              e.target.value
+                            )
+                          }
+                          className="w-full rounded-xl border border-slate-300 px-3 py-2 text-base text-slate-600 focus:border-blue-600 focus:outline-none"
+                        />
+                      </div>
+                    ))}
+                  </div>
+
+                  <div className="flex justify-end pt-2">
+                    <button
+                      type="submit"
+                      disabled={savingLanding}
+                      className="inline-flex items-center gap-1.5 rounded-xl bg-blue-600 px-6 py-3 text-xs font-bold text-white shadow-md shadow-blue-600/20 transition hover:bg-blue-700 disabled:opacity-60"
+                    >
+                      <CheckCircle2 className="h-4 w-4" />
+                      <span>
+                        {savingLanding
+                          ? 'Menyimpan...'
+                          : 'Simpan Semua Perubahan Web'}
+                      </span>
+                    </button>
+                  </div>
+                </section>
+              </form>
+            )}
+
+            {/* ================= VIEW 5: PROFILE ADMIN & GANTI PASSWORD ================= */}
             {activeNav === 'profile' && (
               <div className="grid gap-6 lg:grid-cols-12">
                 <section className="rounded-3xl border border-slate-200/70 bg-white p-5 shadow-2xs sm:p-6 lg:col-span-7">
@@ -2076,8 +2884,8 @@ export default function AdminDashboardClient({
             )}
           </main>
 
-          {/* BOTTOM NAVIGATION BAR KHUSUS HP */}
-          <nav className="no-print fixed right-0 bottom-0 left-0 z-30 flex items-center justify-around border-t border-slate-200/90 bg-white/95 px-1 py-2 backdrop-blur lg:hidden">
+          {/* BOTTOM NAVIGATION BAR KHUSUS HP (6 KOLOM PRESISI) */}
+          <nav className="no-print fixed right-0 bottom-0 left-0 z-30 grid grid-cols-6 items-center border-t border-slate-200/90 bg-white/95 px-1 py-1.5 backdrop-blur lg:hidden">
             {navItems.map((item) => {
               const active = activeNav === item.id;
               return (
@@ -2085,12 +2893,12 @@ export default function AdminDashboardClient({
                   key={item.id}
                   type="button"
                   onClick={() => setActiveNav(item.id)}
-                  className={`flex flex-col items-center gap-1 rounded-xl px-2.5 py-1.5 text-[10px] font-bold transition ${
+                  className={`flex flex-col items-center justify-center gap-1 rounded-xl py-1.5 text-[10px] font-bold transition ${
                     active ? 'text-blue-600' : 'text-slate-400 hover:text-slate-700'
                   }`}
                 >
                   {item.icon}
-                  <span>{item.label}</span>
+                  <span className="truncate">{item.mobileLabel}</span>
                 </button>
               );
             })}
@@ -2102,7 +2910,7 @@ export default function AdminDashboardClient({
                   ? openNewInvoiceModal()
                   : openAddModal('IN')
               }
-              className="flex flex-col items-center gap-1 rounded-xl bg-blue-600 px-3 py-1.5 text-[10px] font-bold text-white shadow-sm"
+              className="mx-1 flex flex-col items-center justify-center gap-1 rounded-xl bg-blue-600 py-1.5 text-[10px] font-bold text-white shadow-sm"
             >
               <Plus className="h-4 w-4" />
               <span>{activeNav === 'invoice' ? 'Nota' : 'Catat'}</span>

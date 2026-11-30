@@ -7,6 +7,10 @@ import {
   ensureAdminUser,
   verifySessionToken,
 } from '../../lib/auth';
+import {
+  DEFAULT_LANDING_CONTENT,
+  getLandingContent,
+} from '../../lib/landing';
 import AdminDashboardClient, {
   TransactionItem,
   InvoiceRecord,
@@ -53,29 +57,31 @@ async function AdminContent() {
     ADD COLUMN IF NOT EXISTS seller_signature TEXT
   `;
 
-  const [txRows, invoiceRows, itemRows, adminRows] = await Promise.all([
-    sql`
-      SELECT id, type, category, title, imei, amount, payment_method, notes, transaction_date
-      FROM transactions
-      ORDER BY transaction_date DESC, id DESC
-    `,
-    sql`
-      SELECT id, invoice_number, customer_name, customer_phone, payment_method, status, total_amount, notes, invoice_date, buyer_signature, seller_signature
-      FROM invoices
-      ORDER BY invoice_date DESC, id DESC
-    `,
-    sql`
-      SELECT id, invoice_id, item_name, imei_sn, condition, warranty, qty, price
-      FROM invoice_items
-      ORDER BY id ASC
-    `,
-    sql`
-      SELECT username, display_name, store_name, whatsapp_number, instagram_handle
-      FROM admin_users
-      ORDER BY id ASC
-      LIMIT 1
-    `,
-  ]);
+  const [txRows, invoiceRows, itemRows, adminRows, initialLanding] =
+    await Promise.all([
+      sql`
+        SELECT id, type, category, title, imei, amount, payment_method, notes, transaction_date
+        FROM transactions
+        ORDER BY transaction_date DESC, id DESC
+      `,
+      sql`
+        SELECT id, invoice_number, customer_name, customer_phone, payment_method, status, total_amount, notes, invoice_date, buyer_signature, seller_signature
+        FROM invoices
+        ORDER BY invoice_date DESC, id DESC
+      `,
+      sql`
+        SELECT id, invoice_id, item_name, imei_sn, condition, warranty, qty, price
+        FROM invoice_items
+        ORDER BY id ASC
+      `,
+      sql`
+        SELECT username, display_name, store_name, whatsapp_number, instagram_handle
+        FROM admin_users
+        ORDER BY id ASC
+        LIMIT 1
+      `,
+      getLandingContent(),
+    ]);
 
   const initialTransactions: TransactionItem[] = txRows.map((r) => ({
     id: Number(r.id),
@@ -144,6 +150,8 @@ async function AdminContent() {
       initialTransactions={initialTransactions}
       initialInvoices={initialInvoices}
       initialProfile={initialProfile}
+      initialLanding={initialLanding}
+      defaultLanding={DEFAULT_LANDING_CONTENT}
     />
   );
 }
