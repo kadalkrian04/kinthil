@@ -1064,16 +1064,105 @@ export default function AdminDashboardClient({
                     </div>
                   </div>
 
-                  <div className="overflow-x-auto">
+                  {/* TAMPILAN KARTU BERTUMPUK KHUSUS HP (TANPA GESER KANAN-KIRI) */}
+                  <div className="divide-y divide-slate-100 md:hidden">
+                    {dashboardTransactions.length === 0 ? (
+                      <div className="px-5 py-12 text-center text-xs text-slate-400">
+                        Belum ada data transaksi. Klik{' '}
+                        <span className="font-bold text-blue-600">
+                          + Catat Transaksi
+                        </span>{' '}
+                        untuk mulai mencatat uang masuk atau keluar.
+                      </div>
+                    ) : (
+                      dashboardTransactions.map((item) => (
+                        <div key={item.id} className="p-4 transition hover:bg-blue-50/20">
+                          {/* Baris Atas: Badge Arus + Metode di Kiri, Ref & Tanggal di Kanan */}
+                          <div className="flex items-center justify-between gap-2">
+                            <span
+                              className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-bold ${
+                                item.type === 'IN'
+                                  ? 'bg-emerald-50 text-emerald-700'
+                                  : 'bg-rose-50 text-rose-700'
+                              }`}
+                            >
+                              {item.type === 'IN' ? 'MASUK' : 'KELUAR'} •{' '}
+                              {item.payment_method}
+                            </span>
+
+                            <span className="rounded-full bg-slate-100 px-2.5 py-0.5 text-[11px] font-semibold text-slate-600">
+                              TRX-{String(item.id).padStart(4, '0')} •{' '}
+                              {item.transaction_date}
+                            </span>
+                          </div>
+
+                          {/* Baris Tengah: Nama Unit HP & IMEI */}
+                          <div className="mt-2.5">
+                            <p className="text-sm font-extrabold text-slate-900 uppercase">
+                              {item.title}
+                            </p>
+                            <p className="mt-0.5 font-mono text-[11px] text-slate-400">
+                              IMEI: {item.imei || '-'}
+                            </p>
+                          </div>
+
+                          {/* Baris Bawah: Kategori & Catatan di Kiri, Nominal & Tombol Aksi di Kanan */}
+                          <div className="mt-3 flex items-end justify-between gap-3 border-t border-slate-100 pt-2.5">
+                            <div className="min-w-0 flex-1">
+                              <p className="truncate text-xs font-bold text-slate-800">
+                                {item.category}
+                              </p>
+                              <p className="truncate text-[11px] text-slate-400">
+                                {item.notes || '-'}
+                              </p>
+                            </div>
+
+                            <div className="flex shrink-0 items-center gap-2">
+                              <span
+                                className={`text-sm font-extrabold ${
+                                  item.type === 'IN'
+                                    ? 'text-emerald-600'
+                                    : 'text-rose-600'
+                                }`}
+                              >
+                                {item.type === 'OUT' ? '- ' : ''}
+                                {formatRupiah(item.amount)}
+                              </span>
+
+                              <button
+                                type="button"
+                                onClick={() => setSelectedTx(item)}
+                                title="Lihat Detail"
+                                className="flex h-8 w-8 items-center justify-center rounded-lg border border-blue-100 bg-blue-50 text-blue-600"
+                              >
+                                <Eye className="h-3.5 w-3.5" />
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => handleDeleteTransaction(item.id)}
+                                title="Hapus"
+                                className="flex h-8 w-8 items-center justify-center rounded-lg border border-rose-100 bg-rose-50 text-rose-600"
+                              >
+                                <Trash2 className="h-3.5 w-3.5" />
+                              </button>
+                            </div>
+                          </div>
+                        </div>
+                      ))
+                    )}
+                  </div>
+
+                  {/* TAMPILAN TABEL DESKTOP */}
+                  <div className="hidden overflow-x-auto md:block">
                     <table className="w-full border-collapse text-left">
                       <thead>
                         <tr className="border-b border-slate-100 bg-slate-50/80 text-[11px] font-bold tracking-wider text-slate-400 uppercase">
-                          <th className="px-5 py-3.5 sm:px-6">TANGGAL & REF</th>
-                          <th className="px-5 py-3.5 sm:px-6">KATEGORI</th>
-                          <th className="px-5 py-3.5 sm:px-6">UNIT HP / IMEI</th>
-                          <th className="px-5 py-3.5 sm:px-6">STATUS & METODE</th>
-                          <th className="px-5 py-3.5 text-right sm:px-6">NOMINAL (RP)</th>
-                          <th className="px-5 py-3.5 text-center sm:px-6">ACTION</th>
+                          <th className="px-6 py-3.5">TANGGAL & REF</th>
+                          <th className="px-6 py-3.5">KATEGORI</th>
+                          <th className="px-6 py-3.5">UNIT HP / IMEI</th>
+                          <th className="px-6 py-3.5">STATUS & METODE</th>
+                          <th className="px-6 py-3.5 text-right">NOMINAL (RP)</th>
+                          <th className="px-6 py-3.5 text-center">ACTION</th>
                         </tr>
                       </thead>
                       <tbody className="divide-y divide-slate-100 text-xs">
@@ -1096,7 +1185,7 @@ export default function AdminDashboardClient({
                               key={item.id}
                               className="transition hover:bg-blue-50/30"
                             >
-                              <td className="px-5 py-4 whitespace-nowrap sm:px-6">
+                              <td className="px-6 py-4 whitespace-nowrap">
                                 <p className="font-bold text-slate-900">
                                   TRX-{String(item.id).padStart(4, '0')}
                                 </p>
@@ -1105,7 +1194,7 @@ export default function AdminDashboardClient({
                                 </p>
                               </td>
 
-                              <td className="px-5 py-4 sm:px-6">
+                              <td className="px-6 py-4">
                                 <p className="font-bold text-slate-800">
                                   {item.category}
                                 </p>
@@ -1114,7 +1203,7 @@ export default function AdminDashboardClient({
                                 </p>
                               </td>
 
-                              <td className="px-5 py-4 sm:px-6">
+                              <td className="px-6 py-4">
                                 <p className="font-extrabold text-slate-900 uppercase">
                                   {item.title}
                                 </p>
@@ -1123,7 +1212,7 @@ export default function AdminDashboardClient({
                                 </p>
                               </td>
 
-                              <td className="px-5 py-4 whitespace-nowrap sm:px-6">
+                              <td className="px-6 py-4 whitespace-nowrap">
                                 <div className="flex items-center gap-1.5">
                                   <span
                                     className={`rounded-md px-2 py-0.5 text-[10px] font-extrabold uppercase ${
@@ -1140,7 +1229,7 @@ export default function AdminDashboardClient({
                                 </div>
                               </td>
 
-                              <td className="px-5 py-4 text-right whitespace-nowrap sm:px-6">
+                              <td className="px-6 py-4 text-right whitespace-nowrap">
                                 <span
                                   className={`text-sm font-extrabold ${
                                     item.type === 'IN'
@@ -1153,7 +1242,7 @@ export default function AdminDashboardClient({
                                 </span>
                               </td>
 
-                              <td className="px-5 py-4 whitespace-nowrap sm:px-6">
+                              <td className="px-6 py-4 whitespace-nowrap">
                                 <div className="flex items-center justify-center gap-1.5">
                                   <button
                                     type="button"
@@ -1324,15 +1413,79 @@ export default function AdminDashboardClient({
                     </div>
                   </div>
 
-                  <div className="overflow-x-auto">
+                  {/* TAMPILAN KARTU BERTUMPUK KHUSUS HP (DETAILED BREAKDOWN) */}
+                  <div className="divide-y divide-slate-100 md:hidden print:hidden">
+                    {reportBreakdownRows.length === 0 ? (
+                      <div className="px-5 py-12 text-center text-xs text-slate-400">
+                        Tidak ada catatan transaksi pada periode{' '}
+                        <span className="font-bold text-slate-600">
+                          {PERIOD_LABELS[reportPeriod]}
+                        </span>
+                        .
+                      </div>
+                    ) : (
+                      reportBreakdownRows.map((item) => (
+                        <div key={item.id} className="p-4">
+                          {/* Baris Atas: Jenis Arus + Kategori di Kiri, Tanggal di Kanan */}
+                          <div className="flex items-center justify-between gap-2">
+                            <span
+                              className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-bold ${
+                                item.type === 'IN'
+                                  ? 'bg-emerald-50 text-emerald-700'
+                                  : 'bg-rose-50 text-rose-700'
+                              }`}
+                            >
+                              {item.type === 'IN' ? 'MASUK' : 'KELUAR'} •{' '}
+                              {item.category}
+                            </span>
+
+                            <span className="rounded-full bg-slate-100 px-2.5 py-0.5 text-[11px] font-semibold text-slate-600">
+                              {item.transaction_date}
+                            </span>
+                          </div>
+
+                          {/* Baris Tengah: Nama Unit & Ref/IMEI */}
+                          <div className="mt-2.5">
+                            <p className="text-sm font-extrabold text-slate-900 uppercase">
+                              {item.title}
+                            </p>
+                            <p className="mt-0.5 font-mono text-[11px] text-slate-400">
+                              TRX-{String(item.id).padStart(4, '0')}
+                              {item.imei ? ` • IMEI: ${item.imei}` : ''}
+                            </p>
+                          </div>
+
+                          {/* Baris Bawah: Metode/Catatan & Nominal */}
+                          <div className="mt-3 flex items-center justify-between gap-2 border-t border-slate-100 pt-2.5">
+                            <p className="truncate text-xs text-slate-500">
+                              {item.notes || item.payment_method}
+                            </p>
+                            <span
+                              className={`shrink-0 text-sm font-extrabold ${
+                                item.type === 'IN'
+                                  ? 'text-blue-600'
+                                  : 'text-rose-600'
+                              }`}
+                            >
+                              {item.type === 'IN' ? '+' : '-'}
+                              {formatRupiah(item.amount)}
+                            </span>
+                          </div>
+                        </div>
+                      ))
+                    )}
+                  </div>
+
+                  {/* TAMPILAN TABEL DESKTOP & PRINT */}
+                  <div className="hidden overflow-x-auto md:block print:block">
                     <table className="w-full border-collapse text-left">
                       <thead>
                         <tr className="border-b border-slate-100 bg-slate-50/70 text-[11px] font-bold tracking-wider text-slate-400 uppercase">
-                          <th className="px-5 py-3.5 sm:px-6">DATE</th>
-                          <th className="px-5 py-3.5 sm:px-6">REF NO.</th>
-                          <th className="px-5 py-3.5 sm:px-6">ARUS & KATEGORI</th>
-                          <th className="px-5 py-3.5 sm:px-6">UNIT HP / KETERANGAN</th>
-                          <th className="px-5 py-3.5 text-right sm:px-6">AMOUNT (RP)</th>
+                          <th className="px-6 py-3.5">DATE</th>
+                          <th className="px-6 py-3.5">REF NO.</th>
+                          <th className="px-6 py-3.5">ARUS & KATEGORI</th>
+                          <th className="px-6 py-3.5">UNIT HP / KETERANGAN</th>
+                          <th className="px-6 py-3.5 text-right">AMOUNT (RP)</th>
                         </tr>
                       </thead>
                       <tbody className="divide-y divide-slate-100 text-xs">
@@ -1355,13 +1508,13 @@ export default function AdminDashboardClient({
                               key={item.id}
                               className="transition hover:bg-blue-50/30"
                             >
-                              <td className="px-5 py-4 whitespace-nowrap text-slate-600 sm:px-6">
+                              <td className="px-6 py-4 whitespace-nowrap text-slate-600">
                                 {item.transaction_date}
                               </td>
-                              <td className="px-5 py-4 font-bold whitespace-nowrap text-slate-900 sm:px-6">
+                              <td className="px-6 py-4 font-bold whitespace-nowrap text-slate-900">
                                 TRX-{String(item.id).padStart(4, '0')}
                               </td>
-                              <td className="px-5 py-4 whitespace-nowrap sm:px-6">
+                              <td className="px-6 py-4 whitespace-nowrap">
                                 <div className="flex items-center gap-2">
                                   <span
                                     className={`rounded-md px-2 py-0.5 text-[10px] font-extrabold uppercase ${
@@ -1377,7 +1530,7 @@ export default function AdminDashboardClient({
                                   </span>
                                 </div>
                               </td>
-                              <td className="px-5 py-4 sm:px-6">
+                              <td className="px-6 py-4">
                                 <p className="font-bold text-slate-900 uppercase">
                                   {item.title}
                                 </p>
@@ -1386,7 +1539,7 @@ export default function AdminDashboardClient({
                                   {item.notes || item.payment_method}
                                 </p>
                               </td>
-                              <td className="px-5 py-4 text-right whitespace-nowrap sm:px-6">
+                              <td className="px-6 py-4 text-right whitespace-nowrap">
                                 <span
                                   className={`text-sm font-extrabold ${
                                     item.type === 'IN'
@@ -1445,16 +1598,120 @@ export default function AdminDashboardClient({
                   </div>
                 </div>
 
-                <div className="overflow-x-auto">
+                {/* TAMPILAN KARTU BERTUMPUK KHUSUS HP (DAFTAR INVOICE) */}
+                <div className="divide-y divide-slate-100 md:hidden">
+                  {filteredInvoices.length === 0 ? (
+                    <div className="px-5 py-12 text-center text-xs text-slate-400">
+                      Belum ada invoice tersimpan. Klik{' '}
+                      <span className="font-bold text-blue-600">
+                        + Buat Invoice Baru
+                      </span>{' '}
+                      untuk mencetak nota pembeli pertama.
+                    </div>
+                  ) : (
+                    filteredInvoices.map((inv) => {
+                      const firstItem = inv.items[0];
+                      const extraCount = inv.items.length - 1;
+                      return (
+                        <div key={inv.id} className="p-4 transition hover:bg-blue-50/20">
+                          {/* Baris Atas: Nomor Invoice & Tanggal di Kiri, Status & TTD di Kanan */}
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <span className="rounded-full bg-blue-50 px-2.5 py-0.5 text-[11px] font-bold text-blue-700">
+                              {inv.invoice_number} • {inv.invoice_date}
+                            </span>
+
+                            <div className="flex items-center gap-1">
+                              <span
+                                className={`rounded-full px-2.5 py-0.5 text-[10px] font-extrabold uppercase ${
+                                  inv.status === 'LUNAS'
+                                    ? 'bg-emerald-50 text-emerald-700'
+                                    : 'bg-amber-50 text-amber-700'
+                                }`}
+                              >
+                                {inv.status}
+                              </span>
+                              {inv.buyer_signature && (
+                                <span className="rounded-full bg-sky-50 px-2 py-0.5 text-[10px] font-bold text-sky-700">
+                                  TTD OK
+                                </span>
+                              )}
+                            </div>
+                          </div>
+
+                          {/* Baris Tengah: Nama Pembeli & No WA */}
+                          <div className="mt-2.5">
+                            <p className="text-sm font-extrabold text-slate-900">
+                              {inv.customer_name}
+                            </p>
+                            <p className="mt-0.5 font-mono text-[11px] text-slate-400">
+                              WA: {inv.customer_phone || '-'}
+                            </p>
+                          </div>
+
+                          {/* Baris Bawah: Unit HP + IMEI di Kiri, Total + Tombol Aksi di Kanan */}
+                          <div className="mt-3 flex items-end justify-between gap-2 border-t border-slate-100 pt-2.5">
+                            <div className="min-w-0 flex-1">
+                              <p className="truncate text-xs font-extrabold text-slate-800 uppercase">
+                                {firstItem ? firstItem.item_name : '-'}
+                                {extraCount > 0 ? ` (+${extraCount})` : ''}
+                              </p>
+                              <p className="truncate font-mono text-[11px] text-slate-400">
+                                {firstItem?.imei_sn || '-'}
+                              </p>
+                            </div>
+
+                            <div className="flex shrink-0 items-center gap-1.5">
+                              <span className="mr-1 text-sm font-extrabold text-blue-600">
+                                {formatRupiah(inv.total_amount)}
+                              </span>
+
+                              <button
+                                type="button"
+                                onClick={() => setPreviewInvoice(inv)}
+                                title="Lihat, TTD COD & Cetak PDF"
+                                className="inline-flex h-8 items-center gap-1 rounded-lg border border-blue-200 bg-blue-50 px-2.5 text-[11px] font-bold text-blue-600"
+                              >
+                                <Printer className="h-3.5 w-3.5" />
+                                <span>Nota</span>
+                              </button>
+
+                              <a
+                                href={buildCustomerWaLink(inv)}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                title="Kirim ke WhatsApp Pembeli"
+                                className="flex h-8 w-8 items-center justify-center rounded-lg border border-emerald-200 bg-emerald-50 text-emerald-600"
+                              >
+                                <MessageCircle className="h-3.5 w-3.5" />
+                              </a>
+
+                              <button
+                                type="button"
+                                onClick={() => handleDeleteInvoice(inv.id)}
+                                title="Hapus Invoice"
+                                className="flex h-8 w-8 items-center justify-center rounded-lg border border-rose-100 bg-rose-50 text-rose-600"
+                              >
+                                <Trash2 className="h-3.5 w-3.5" />
+                              </button>
+                            </div>
+                          </div>
+                        </div>
+                      );
+                    })
+                  )}
+                </div>
+
+                {/* TAMPILAN TABEL DESKTOP */}
+                <div className="hidden overflow-x-auto md:block">
                   <table className="w-full border-collapse text-left">
                     <thead>
                       <tr className="border-b border-slate-100 bg-slate-50/80 text-[11px] font-bold tracking-wider text-slate-400 uppercase">
-                        <th className="px-5 py-3.5 sm:px-6">INVOICE NO. & DATE</th>
-                        <th className="px-5 py-3.5 sm:px-6">PEMBELI</th>
-                        <th className="px-5 py-3.5 sm:px-6">UNIT / IMEI</th>
-                        <th className="px-5 py-3.5 sm:px-6">STATUS & TTD</th>
-                        <th className="px-5 py-3.5 text-right sm:px-6">TOTAL (RP)</th>
-                        <th className="px-5 py-3.5 text-center sm:px-6">ACTION</th>
+                        <th className="px-6 py-3.5">INVOICE NO. & DATE</th>
+                        <th className="px-6 py-3.5">PEMBELI</th>
+                        <th className="px-6 py-3.5">UNIT / IMEI</th>
+                        <th className="px-6 py-3.5">STATUS & TTD</th>
+                        <th className="px-6 py-3.5 text-right">TOTAL (RP)</th>
+                        <th className="px-6 py-3.5 text-center">ACTION</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-slate-100 text-xs">
@@ -1480,7 +1737,7 @@ export default function AdminDashboardClient({
                               key={inv.id}
                               className="transition hover:bg-blue-50/30"
                             >
-                              <td className="px-5 py-4 whitespace-nowrap sm:px-6">
+                              <td className="px-6 py-4 whitespace-nowrap">
                                 <p className="font-extrabold text-blue-600">
                                   {inv.invoice_number}
                                 </p>
@@ -1489,7 +1746,7 @@ export default function AdminDashboardClient({
                                 </p>
                               </td>
 
-                              <td className="px-5 py-4 sm:px-6">
+                              <td className="px-6 py-4">
                                 <p className="font-bold text-slate-900">
                                   {inv.customer_name}
                                 </p>
@@ -1498,7 +1755,7 @@ export default function AdminDashboardClient({
                                 </p>
                               </td>
 
-                              <td className="px-5 py-4 sm:px-6">
+                              <td className="px-6 py-4">
                                 <p className="font-extrabold text-slate-900 uppercase">
                                   {firstItem ? firstItem.item_name : '-'}
                                   {extraCount > 0 && (
@@ -1512,7 +1769,7 @@ export default function AdminDashboardClient({
                                 </p>
                               </td>
 
-                              <td className="px-5 py-4 whitespace-nowrap sm:px-6">
+                              <td className="px-6 py-4 whitespace-nowrap">
                                 <div className="flex items-center gap-1.5">
                                   <span
                                     className={`rounded-md px-2 py-0.5 text-[10px] font-extrabold uppercase ${
@@ -1535,13 +1792,13 @@ export default function AdminDashboardClient({
                                 </div>
                               </td>
 
-                              <td className="px-5 py-4 text-right whitespace-nowrap sm:px-6">
+                              <td className="px-6 py-4 text-right whitespace-nowrap">
                                 <span className="text-sm font-extrabold text-slate-900">
                                   {formatRupiah(inv.total_amount)}
                                 </span>
                               </td>
 
-                              <td className="px-5 py-4 whitespace-nowrap sm:px-6">
+                              <td className="px-6 py-4 whitespace-nowrap">
                                 <div className="flex items-center justify-center gap-1.5">
                                   <button
                                     type="button"
@@ -1586,7 +1843,6 @@ export default function AdminDashboardClient({
             {/* ================= VIEW 4: PROFILE ADMIN & GANTI PASSWORD ================= */}
             {activeNav === 'profile' && (
               <div className="grid gap-6 lg:grid-cols-12">
-                {/* Kiri: Edit Identitas Profil & Toko */}
                 <section className="rounded-3xl border border-slate-200/70 bg-white p-5 shadow-2xs sm:p-6 lg:col-span-7">
                   <div className="flex items-center gap-3.5 border-b border-slate-100 pb-5">
                     <img
@@ -1699,7 +1955,6 @@ export default function AdminDashboardClient({
                   </form>
                 </section>
 
-                {/* Kanan: Ganti Password & Logout */}
                 <div className="space-y-6 lg:col-span-5">
                   <section className="rounded-3xl border border-slate-200/70 bg-white p-5 shadow-2xs sm:p-6">
                     <div className="flex items-center gap-3 border-b border-slate-100 pb-4">
@@ -1796,7 +2051,6 @@ export default function AdminDashboardClient({
                     </form>
                   </section>
 
-                  {/* Tombol Logout Cepat (Sangat berguna saat akses dari HP) */}
                   <section className="rounded-3xl border border-rose-100 bg-white p-5 shadow-2xs">
                     <div className="flex items-center justify-between gap-3">
                       <div>
