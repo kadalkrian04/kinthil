@@ -381,7 +381,6 @@ export default function AdminDashboardClient({
     );
   }, [invoices, invoiceSearch]);
 
-  // Export Laporan ke Excel (CSV)
   function handleExportCSV() {
     const headers = [
       'Tanggal',
@@ -612,6 +611,7 @@ export default function AdminDashboardClient({
             .no-print { display: none !important; }
             body { background: #ffffff !important; }
             .print-area { box-shadow: none !important; border: 1px solid #e2e8f0 !important; }
+            .print-exact { -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }
           }
         `}</style>
 
@@ -682,7 +682,7 @@ export default function AdminDashboardClient({
         {/* AREA KONTEN KANAN */}
         <div className="flex min-w-0 flex-1 flex-col">
           {/* Top Bar Header */}
-          <header className="no-print sticky top-0 z-30 flex items-center justify-between border-b border-slate-200/70 bg-white/90 px-4 py-4 backdrop-blur sm:px-8">
+          <header className="no-print sticky top-0 z-30 flex items-center justify-between border-b border-slate-200/70 bg-white/90 px-4 py-3.5 backdrop-blur sm:px-8 sm:py-4">
             <div className="flex items-center gap-3">
               <button
                 type="button"
@@ -692,10 +692,10 @@ export default function AdminDashboardClient({
                 <Menu className="h-5 w-5" />
               </button>
               <div>
-                <h1 className="text-lg font-extrabold tracking-tight text-slate-900 sm:text-xl">
+                <h1 className="text-base font-extrabold tracking-tight text-slate-900 sm:text-xl">
                   {activeNav === 'dashboard' && 'Dashboard'}
                   {activeNav === 'reports' && 'Financial Reports'}
-                  {activeNav === 'invoice' && 'Invoice & Nota Penjualan'}
+                  {activeNav === 'invoice' && 'Invoice & Nota'}
                 </h1>
                 <p className="hidden text-xs text-slate-400 sm:block">
                   {activeNav === 'reports'
@@ -707,7 +707,7 @@ export default function AdminDashboardClient({
               </div>
             </div>
 
-            <div className="flex items-center gap-3">
+            <div className="flex items-center gap-2.5 sm:gap-3">
               <Link
                 href="/"
                 target="_blank"
@@ -717,8 +717,8 @@ export default function AdminDashboardClient({
                 <ExternalLink className="h-3.5 w-3.5" />
               </Link>
 
-              <div className="flex items-center gap-2.5 rounded-2xl border border-blue-100 bg-blue-50/60 px-3 py-1.5">
-                <div className="flex h-8 w-8 items-center justify-center rounded-xl bg-blue-600 text-xs font-extrabold text-white uppercase">
+              <div className="flex items-center gap-2 rounded-2xl border border-blue-100 bg-blue-50/60 px-2.5 py-1.5 sm:px-3">
+                <div className="flex h-7 w-7 items-center justify-center rounded-xl bg-blue-600 text-[11px] font-extrabold text-white uppercase sm:h-8 sm:w-8 sm:text-xs">
                   {adminName.slice(0, 2)}
                 </div>
                 <div className="hidden text-left sm:block">
@@ -741,21 +741,21 @@ export default function AdminDashboardClient({
             </div>
           )}
 
-          {/* MAIN WORKSPACE */}
-          <main className="flex-1 space-y-6 p-4 sm:p-8">
+          {/* MAIN WORKSPACE (Padding bawah ekstra di mobile agar tidak tertutup bottom nav) */}
+          <main className="flex-1 space-y-6 p-4 pb-24 sm:p-8 lg:pb-8">
             {/* ================= VIEW 1: DASHBOARD ================= */}
             {activeNav === 'dashboard' && (
               <>
-                <section className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-                  <div className="flex items-center gap-4 rounded-2xl border border-slate-200/70 bg-white p-5 shadow-2xs">
-                    <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-blue-50 text-blue-600">
-                      <Wallet className="h-6 w-6" />
+                <section className="grid grid-cols-1 gap-3.5 sm:grid-cols-2 sm:gap-4 xl:grid-cols-4">
+                  <div className="flex items-center gap-4 rounded-2xl border border-slate-200/70 bg-white p-4 shadow-2xs sm:p-5">
+                    <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-blue-50 text-blue-600 sm:h-12 sm:w-12">
+                      <Wallet className="h-5 w-5 sm:h-6 sm:w-6" />
                     </div>
                     <div className="min-w-0">
                       <p className="text-xs font-medium text-slate-400">
                         Saldo Kas Bersih
                       </p>
-                      <p className="mt-0.5 truncate text-lg font-extrabold text-slate-900">
+                      <p className="mt-0.5 truncate text-base font-extrabold text-slate-900 sm:text-lg">
                         {formatRupiah(summary.balance)}
                       </p>
                       <p className="mt-0.5 text-[11px] text-slate-400">
@@ -764,15 +764,15 @@ export default function AdminDashboardClient({
                     </div>
                   </div>
 
-                  <div className="flex items-center gap-4 rounded-2xl border border-slate-200/70 bg-white p-5 shadow-2xs">
-                    <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-emerald-50 text-emerald-600">
-                      <TrendingUp className="h-6 w-6" />
+                  <div className="flex items-center gap-4 rounded-2xl border border-slate-200/70 bg-white p-4 shadow-2xs sm:p-5">
+                    <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-emerald-50 text-emerald-600 sm:h-12 sm:w-12">
+                      <TrendingUp className="h-5 w-5 sm:h-6 sm:w-6" />
                     </div>
                     <div className="min-w-0">
                       <p className="text-xs font-medium text-slate-400">
                         Total Uang Masuk
                       </p>
-                      <p className="mt-0.5 truncate text-lg font-extrabold text-slate-900">
+                      <p className="mt-0.5 truncate text-base font-extrabold text-slate-900 sm:text-lg">
                         {formatRupiah(summary.totalIn)}
                       </p>
                       <p className="mt-0.5 text-[11px] text-slate-400">
@@ -781,15 +781,15 @@ export default function AdminDashboardClient({
                     </div>
                   </div>
 
-                  <div className="flex items-center gap-4 rounded-2xl border border-slate-200/70 bg-white p-5 shadow-2xs">
-                    <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-rose-50 text-rose-600">
-                      <TrendingDown className="h-6 w-6" />
+                  <div className="flex items-center gap-4 rounded-2xl border border-slate-200/70 bg-white p-4 shadow-2xs sm:p-5">
+                    <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-rose-50 text-rose-600 sm:h-12 sm:w-12">
+                      <TrendingDown className="h-5 w-5 sm:h-6 sm:w-6" />
                     </div>
                     <div className="min-w-0">
                       <p className="text-xs font-medium text-slate-400">
                         Total Uang Keluar
                       </p>
-                      <p className="mt-0.5 truncate text-lg font-extrabold text-slate-900">
+                      <p className="mt-0.5 truncate text-base font-extrabold text-slate-900 sm:text-lg">
                         {formatRupiah(summary.totalOut)}
                       </p>
                       <p className="mt-0.5 text-[11px] text-slate-400">
@@ -798,15 +798,15 @@ export default function AdminDashboardClient({
                     </div>
                   </div>
 
-                  <div className="flex items-center gap-4 rounded-2xl border border-slate-200/70 bg-white p-5 shadow-2xs">
-                    <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-amber-50 text-amber-500">
-                      <Receipt className="h-6 w-6" />
+                  <div className="flex items-center gap-4 rounded-2xl border border-slate-200/70 bg-white p-4 shadow-2xs sm:p-5">
+                    <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-amber-50 text-amber-500 sm:h-12 sm:w-12">
+                      <Receipt className="h-5 w-5 sm:h-6 sm:w-6" />
                     </div>
                     <div className="min-w-0">
                       <p className="text-xs font-medium text-slate-400">
                         Invoice Tercetak
                       </p>
-                      <p className="mt-0.5 text-lg font-extrabold text-slate-900">
+                      <p className="mt-0.5 text-base font-extrabold text-slate-900 sm:text-lg">
                         {invoices.length} Nota
                       </p>
                       <p className="mt-0.5 text-[11px] text-slate-400">
@@ -817,7 +817,7 @@ export default function AdminDashboardClient({
                 </section>
 
                 <section className="overflow-hidden rounded-3xl border border-slate-200/70 bg-white shadow-2xs">
-                  <div className="flex flex-col justify-between gap-4 border-b border-slate-100 p-6 xl:flex-row xl:items-center">
+                  <div className="flex flex-col justify-between gap-4 border-b border-slate-100 p-5 sm:p-6 xl:flex-row xl:items-center">
                     <div>
                       <h2 className="text-base font-extrabold text-slate-900">
                         Riwayat Transaksi & Penjualan
@@ -877,12 +877,12 @@ export default function AdminDashboardClient({
                     <table className="w-full border-collapse text-left">
                       <thead>
                         <tr className="border-b border-slate-100 bg-slate-50/80 text-[11px] font-bold tracking-wider text-slate-400 uppercase">
-                          <th className="px-6 py-3.5">TANGGAL & REF</th>
-                          <th className="px-6 py-3.5">KATEGORI</th>
-                          <th className="px-6 py-3.5">UNIT HP / IMEI</th>
-                          <th className="px-6 py-3.5">STATUS & METODE</th>
-                          <th className="px-6 py-3.5 text-right">NOMINAL (RP)</th>
-                          <th className="px-6 py-3.5 text-center">ACTION</th>
+                          <th className="px-5 py-3.5 sm:px-6">TANGGAL & REF</th>
+                          <th className="px-5 py-3.5 sm:px-6">KATEGORI</th>
+                          <th className="px-5 py-3.5 sm:px-6">UNIT HP / IMEI</th>
+                          <th className="px-5 py-3.5 sm:px-6">STATUS & METODE</th>
+                          <th className="px-5 py-3.5 text-right sm:px-6">NOMINAL (RP)</th>
+                          <th className="px-5 py-3.5 text-center sm:px-6">ACTION</th>
                         </tr>
                       </thead>
                       <tbody className="divide-y divide-slate-100 text-xs">
@@ -905,7 +905,7 @@ export default function AdminDashboardClient({
                               key={item.id}
                               className="transition hover:bg-blue-50/30"
                             >
-                              <td className="px-6 py-4 whitespace-nowrap">
+                              <td className="px-5 py-4 whitespace-nowrap sm:px-6">
                                 <p className="font-bold text-slate-900">
                                   TRX-{String(item.id).padStart(4, '0')}
                                 </p>
@@ -914,7 +914,7 @@ export default function AdminDashboardClient({
                                 </p>
                               </td>
 
-                              <td className="px-6 py-4">
+                              <td className="px-5 py-4 sm:px-6">
                                 <p className="font-bold text-slate-800">
                                   {item.category}
                                 </p>
@@ -923,7 +923,7 @@ export default function AdminDashboardClient({
                                 </p>
                               </td>
 
-                              <td className="px-6 py-4">
+                              <td className="px-5 py-4 sm:px-6">
                                 <p className="font-extrabold text-slate-900 uppercase">
                                   {item.title}
                                 </p>
@@ -932,7 +932,7 @@ export default function AdminDashboardClient({
                                 </p>
                               </td>
 
-                              <td className="px-6 py-4 whitespace-nowrap">
+                              <td className="px-5 py-4 whitespace-nowrap sm:px-6">
                                 <div className="flex items-center gap-1.5">
                                   <span
                                     className={`rounded-md px-2 py-0.5 text-[10px] font-extrabold uppercase ${
@@ -949,7 +949,7 @@ export default function AdminDashboardClient({
                                 </div>
                               </td>
 
-                              <td className="px-6 py-4 text-right whitespace-nowrap">
+                              <td className="px-5 py-4 text-right whitespace-nowrap sm:px-6">
                                 <span
                                   className={`text-sm font-extrabold ${
                                     item.type === 'IN'
@@ -962,7 +962,7 @@ export default function AdminDashboardClient({
                                 </span>
                               </td>
 
-                              <td className="px-6 py-4 whitespace-nowrap">
+                              <td className="px-5 py-4 whitespace-nowrap sm:px-6">
                                 <div className="flex items-center justify-center gap-1.5">
                                   <button
                                     type="button"
@@ -997,7 +997,7 @@ export default function AdminDashboardClient({
             {/* ================= VIEW 2: FINANCIAL REPORTS ================= */}
             {activeNav === 'reports' && (
               <div className="space-y-6">
-                <section className="print-area flex flex-col justify-between gap-4 rounded-2xl border border-slate-200/80 bg-white p-6 shadow-2xs sm:flex-row sm:items-center">
+                <section className="print-area flex flex-col justify-between gap-4 rounded-2xl border border-slate-200/80 bg-white p-5 shadow-2xs sm:flex-row sm:items-center sm:p-6">
                   <div>
                     <h2 className="text-lg font-extrabold tracking-tight text-slate-900">
                       Financial Reports
@@ -1051,7 +1051,7 @@ export default function AdminDashboardClient({
                 </section>
 
                 <section className="grid gap-4 md:grid-cols-3">
-                  <div className="print-area rounded-2xl border border-blue-100/80 bg-gradient-to-br from-blue-50/70 via-white to-white p-6 shadow-2xs">
+                  <div className="print-area rounded-2xl border border-blue-100/80 bg-gradient-to-br from-blue-50/70 via-white to-white p-5 shadow-2xs sm:p-6">
                     <p className="text-xs font-bold text-blue-600">
                       Total Uang Masuk
                     </p>
@@ -1064,7 +1064,7 @@ export default function AdminDashboardClient({
                     </p>
                   </div>
 
-                  <div className="print-area rounded-2xl border border-rose-100/80 bg-gradient-to-br from-rose-50/60 via-white to-white p-6 shadow-2xs">
+                  <div className="print-area rounded-2xl border border-rose-100/80 bg-gradient-to-br from-rose-50/60 via-white to-white p-5 shadow-2xs sm:p-6">
                     <p className="text-xs font-bold text-rose-600">
                       Total Uang Keluar
                     </p>
@@ -1077,7 +1077,7 @@ export default function AdminDashboardClient({
                     </p>
                   </div>
 
-                  <div className="print-area rounded-2xl border border-sky-100/80 bg-gradient-to-br from-sky-50/70 via-white to-white p-6 shadow-2xs">
+                  <div className="print-area rounded-2xl border border-sky-100/80 bg-gradient-to-br from-sky-50/70 via-white to-white p-5 shadow-2xs sm:p-6">
                     <p className="text-xs font-bold text-slate-600">
                       Selisih Bersih ({PERIOD_LABELS[reportPeriod]})
                     </p>
@@ -1097,7 +1097,7 @@ export default function AdminDashboardClient({
                 </section>
 
                 <section className="print-area overflow-hidden rounded-2xl border border-slate-200/80 bg-white shadow-2xs">
-                  <div className="flex flex-col justify-between gap-3 border-b border-slate-100 px-6 py-4 sm:flex-row sm:items-center">
+                  <div className="flex flex-col justify-between gap-3 border-b border-slate-100 px-5 py-4 sm:flex-row sm:items-center sm:px-6">
                     <div>
                       <h3 className="text-sm font-extrabold text-slate-900">
                         Detailed Breakdown
@@ -1136,11 +1136,11 @@ export default function AdminDashboardClient({
                     <table className="w-full border-collapse text-left">
                       <thead>
                         <tr className="border-b border-slate-100 bg-slate-50/70 text-[11px] font-bold tracking-wider text-slate-400 uppercase">
-                          <th className="px-6 py-3.5">DATE</th>
-                          <th className="px-6 py-3.5">REF NO.</th>
-                          <th className="px-6 py-3.5">ARUS & KATEGORI</th>
-                          <th className="px-6 py-3.5">UNIT HP / KETERANGAN</th>
-                          <th className="px-6 py-3.5 text-right">AMOUNT (RP)</th>
+                          <th className="px-5 py-3.5 sm:px-6">DATE</th>
+                          <th className="px-5 py-3.5 sm:px-6">REF NO.</th>
+                          <th className="px-5 py-3.5 sm:px-6">ARUS & KATEGORI</th>
+                          <th className="px-5 py-3.5 sm:px-6">UNIT HP / KETERANGAN</th>
+                          <th className="px-5 py-3.5 text-right sm:px-6">AMOUNT (RP)</th>
                         </tr>
                       </thead>
                       <tbody className="divide-y divide-slate-100 text-xs">
@@ -1163,13 +1163,13 @@ export default function AdminDashboardClient({
                               key={item.id}
                               className="transition hover:bg-blue-50/30"
                             >
-                              <td className="px-6 py-4 whitespace-nowrap text-slate-600">
+                              <td className="px-5 py-4 whitespace-nowrap text-slate-600 sm:px-6">
                                 {item.transaction_date}
                               </td>
-                              <td className="px-6 py-4 font-bold whitespace-nowrap text-slate-900">
+                              <td className="px-5 py-4 font-bold whitespace-nowrap text-slate-900 sm:px-6">
                                 TRX-{String(item.id).padStart(4, '0')}
                               </td>
-                              <td className="px-6 py-4 whitespace-nowrap">
+                              <td className="px-5 py-4 whitespace-nowrap sm:px-6">
                                 <div className="flex items-center gap-2">
                                   <span
                                     className={`rounded-md px-2 py-0.5 text-[10px] font-extrabold uppercase ${
@@ -1185,7 +1185,7 @@ export default function AdminDashboardClient({
                                   </span>
                                 </div>
                               </td>
-                              <td className="px-6 py-4">
+                              <td className="px-5 py-4 sm:px-6">
                                 <p className="font-bold text-slate-900 uppercase">
                                   {item.title}
                                 </p>
@@ -1194,7 +1194,7 @@ export default function AdminDashboardClient({
                                   {item.notes || item.payment_method}
                                 </p>
                               </td>
-                              <td className="px-6 py-4 text-right whitespace-nowrap">
+                              <td className="px-5 py-4 text-right whitespace-nowrap sm:px-6">
                                 <span
                                   className={`text-sm font-extrabold ${
                                     item.type === 'IN'
@@ -1219,8 +1219,7 @@ export default function AdminDashboardClient({
             {/* ================= VIEW 3: INVOICE GENERATOR & LIST ================= */}
             {activeNav === 'invoice' && (
               <section className="overflow-hidden rounded-3xl border border-slate-200/70 bg-white shadow-2xs">
-                {/* Header & Toolbar Invoice */}
-                <div className="flex flex-col justify-between gap-4 border-b border-slate-100 p-6 sm:flex-row sm:items-center">
+                <div className="flex flex-col justify-between gap-4 border-b border-slate-100 p-5 sm:flex-row sm:items-center sm:p-6">
                   <div>
                     <h2 className="text-base font-extrabold text-slate-900">
                       Daftar Invoice Penjualan ({invoices.length})
@@ -1232,13 +1231,13 @@ export default function AdminDashboardClient({
                   </div>
 
                   <div className="flex flex-wrap items-center gap-2.5">
-                    <div className="relative min-w-[210px] flex-1 sm:flex-initial">
+                    <div className="relative min-w-[200px] flex-1 sm:flex-initial">
                       <Search className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-slate-400" />
                       <input
                         type="text"
                         value={invoiceSearch}
                         onChange={(e) => setInvoiceSearch(e.target.value)}
-                        placeholder="Cari No. Invoice / Pembeli / IMEI..."
+                        placeholder="Cari No. Invoice / Pembeli..."
                         className="w-full rounded-xl border border-slate-200 bg-slate-50/70 py-2 pr-3.5 pl-9 text-base text-slate-900 placeholder:text-slate-400 focus:border-blue-600 focus:bg-white focus:outline-none sm:text-xs"
                       />
                     </div>
@@ -1254,17 +1253,16 @@ export default function AdminDashboardClient({
                   </div>
                 </div>
 
-                {/* Tabel Riwayat Invoice */}
                 <div className="overflow-x-auto">
                   <table className="w-full border-collapse text-left">
                     <thead>
                       <tr className="border-b border-slate-100 bg-slate-50/80 text-[11px] font-bold tracking-wider text-slate-400 uppercase">
-                        <th className="px-6 py-3.5">INVOICE NO. & DATE</th>
-                        <th className="px-6 py-3.5">PEMBELI</th>
-                        <th className="px-6 py-3.5">UNIT / IMEI</th>
-                        <th className="px-6 py-3.5">STATUS & BAYAR</th>
-                        <th className="px-6 py-3.5 text-right">TOTAL (RP)</th>
-                        <th className="px-6 py-3.5 text-center">ACTION</th>
+                        <th className="px-5 py-3.5 sm:px-6">INVOICE NO. & DATE</th>
+                        <th className="px-5 py-3.5 sm:px-6">PEMBELI</th>
+                        <th className="px-5 py-3.5 sm:px-6">UNIT / IMEI</th>
+                        <th className="px-5 py-3.5 sm:px-6">STATUS & BAYAR</th>
+                        <th className="px-5 py-3.5 text-right sm:px-6">TOTAL (RP)</th>
+                        <th className="px-5 py-3.5 text-center sm:px-6">ACTION</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-slate-100 text-xs">
@@ -1290,7 +1288,7 @@ export default function AdminDashboardClient({
                               key={inv.id}
                               className="transition hover:bg-blue-50/30"
                             >
-                              <td className="px-6 py-4 whitespace-nowrap">
+                              <td className="px-5 py-4 whitespace-nowrap sm:px-6">
                                 <p className="font-extrabold text-blue-600">
                                   {inv.invoice_number}
                                 </p>
@@ -1299,7 +1297,7 @@ export default function AdminDashboardClient({
                                 </p>
                               </td>
 
-                              <td className="px-6 py-4">
+                              <td className="px-5 py-4 sm:px-6">
                                 <p className="font-bold text-slate-900">
                                   {inv.customer_name}
                                 </p>
@@ -1308,7 +1306,7 @@ export default function AdminDashboardClient({
                                 </p>
                               </td>
 
-                              <td className="px-6 py-4">
+                              <td className="px-5 py-4 sm:px-6">
                                 <p className="font-extrabold text-slate-900 uppercase">
                                   {firstItem ? firstItem.item_name : '-'}
                                   {extraCount > 0 && (
@@ -1322,7 +1320,7 @@ export default function AdminDashboardClient({
                                 </p>
                               </td>
 
-                              <td className="px-6 py-4 whitespace-nowrap">
+                              <td className="px-5 py-4 whitespace-nowrap sm:px-6">
                                 <div className="flex items-center gap-1.5">
                                   <span
                                     className={`rounded-md px-2 py-0.5 text-[10px] font-extrabold uppercase ${
@@ -1339,13 +1337,13 @@ export default function AdminDashboardClient({
                                 </div>
                               </td>
 
-                              <td className="px-6 py-4 text-right whitespace-nowrap">
+                              <td className="px-5 py-4 text-right whitespace-nowrap sm:px-6">
                                 <span className="text-sm font-extrabold text-slate-900">
                                   {formatRupiah(inv.total_amount)}
                                 </span>
                               </td>
 
-                              <td className="px-6 py-4 whitespace-nowrap">
+                              <td className="px-5 py-4 whitespace-nowrap sm:px-6">
                                 <div className="flex items-center justify-center gap-1.5">
                                   <button
                                     type="button"
@@ -1387,12 +1385,45 @@ export default function AdminDashboardClient({
               </section>
             )}
           </main>
+
+          {/* BOTTOM NAVIGATION BAR KHUSUS HP (MOBILE-FRIENDLY ONE-HAND) */}
+          <nav className="no-print fixed right-0 bottom-0 left-0 z-30 flex items-center justify-around border-t border-slate-200/90 bg-white/95 px-2 py-2 backdrop-blur lg:hidden">
+            {navItems.map((item) => {
+              const active = activeNav === item.id;
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => setActiveNav(item.id)}
+                  className={`flex flex-col items-center gap-1 rounded-xl px-3 py-1.5 text-[11px] font-bold transition ${
+                    active ? 'text-blue-600' : 'text-slate-400 hover:text-slate-700'
+                  }`}
+                >
+                  {item.icon}
+                  <span>{item.label}</span>
+                </button>
+              );
+            })}
+
+            <button
+              type="button"
+              onClick={() =>
+                activeNav === 'invoice'
+                  ? openNewInvoiceModal()
+                  : openAddModal('IN')
+              }
+              className="flex flex-col items-center gap-1 rounded-xl bg-blue-600 px-3.5 py-1.5 text-[11px] font-bold text-white shadow-sm"
+            >
+              <Plus className="h-4 w-4" />
+              <span>{activeNav === 'invoice' ? 'Nota' : 'Catat'}</span>
+            </button>
+          </nav>
         </div>
 
         {/* ================= MODAL 1: TAMBAH TRANSAKSI KAS ================= */}
         {isAddOpen && (
           <div className="no-print fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4 backdrop-blur-xs">
-            <div className="max-h-[90vh] w-full max-w-md overflow-y-auto rounded-3xl border border-slate-100 bg-white p-6 shadow-2xl">
+            <div className="max-h-[90vh] w-full max-w-md overflow-y-auto rounded-3xl border border-slate-100 bg-white p-5 shadow-2xl sm:p-6">
               <div className="flex items-center justify-between border-b border-slate-100 pb-4">
                 <h3 className="text-base font-extrabold text-slate-900">
                   Catat Arus Kas Baru
@@ -1465,7 +1496,7 @@ export default function AdminDashboardClient({
                   />
                 </div>
 
-                <div className="grid grid-cols-2 gap-3">
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                   <div>
                     <label className="mb-1 block text-xs font-bold text-slate-700">
                       Nominal (Rp)
@@ -1495,7 +1526,7 @@ export default function AdminDashboardClient({
                   </div>
                 </div>
 
-                <div className="grid grid-cols-2 gap-3">
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                   <div>
                     <label className="mb-1 block text-xs font-bold text-slate-700">
                       Metode Bayar
@@ -1658,8 +1689,8 @@ export default function AdminDashboardClient({
 
         {/* ================= MODAL 3: FORM BUAT INVOICE BARU ================= */}
         {isCreateInvoiceOpen && (
-          <div className="no-print fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4 backdrop-blur-xs">
-            <div className="max-h-[92vh] w-full max-w-2xl overflow-y-auto rounded-3xl border border-slate-100 bg-white p-6 shadow-2xl">
+          <div className="no-print fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-3 backdrop-blur-xs sm:p-4">
+            <div className="max-h-[92vh] w-full max-w-2xl overflow-y-auto rounded-3xl border border-slate-100 bg-white p-5 shadow-2xl sm:p-6">
               <div className="flex items-center justify-between border-b border-slate-100 pb-4">
                 <div>
                   <h3 className="text-base font-extrabold text-slate-900">
@@ -1679,7 +1710,6 @@ export default function AdminDashboardClient({
               </div>
 
               <form onSubmit={handleCreateInvoice} className="mt-4 space-y-4">
-                {/* Baris 1: No Invoice & Tanggal */}
                 <div className="grid gap-3 sm:grid-cols-2">
                   <div>
                     <label className="mb-1 block text-xs font-bold text-slate-700">
@@ -1707,7 +1737,6 @@ export default function AdminDashboardClient({
                   </div>
                 </div>
 
-                {/* Baris 2: Nama Pembeli & No WA */}
                 <div className="grid gap-3 sm:grid-cols-2">
                   <div>
                     <label className="mb-1 block text-xs font-bold text-slate-700">
@@ -1736,7 +1765,6 @@ export default function AdminDashboardClient({
                   </div>
                 </div>
 
-                {/* Baris 3: Metode Bayar & Status */}
                 <div className="grid gap-3 sm:grid-cols-2">
                   <div>
                     <label className="mb-1 block text-xs font-bold text-slate-700">
@@ -1769,7 +1797,7 @@ export default function AdminDashboardClient({
                 </div>
 
                 {/* Daftar Item Barang */}
-                <div className="space-y-3 rounded-2xl border border-blue-100 bg-blue-50/40 p-4">
+                <div className="space-y-3 rounded-2xl border border-blue-100 bg-blue-50/40 p-3.5 sm:p-4">
                   <div className="flex items-center justify-between">
                     <span className="text-xs font-extrabold text-blue-700 uppercase">
                       Rincian Unit HP / Aksesoris
@@ -1940,7 +1968,6 @@ export default function AdminDashboardClient({
                   </div>
                 </div>
 
-                {/* Catatan Garansi */}
                 <div>
                   <label className="mb-1 block text-xs font-bold text-slate-700">
                     Keterangan / Syarat Garansi di Nota
@@ -1953,7 +1980,6 @@ export default function AdminDashboardClient({
                   />
                 </div>
 
-                {/* Checkbox Otomatis Masuk Kas */}
                 <label className="flex cursor-pointer items-center gap-2.5 rounded-xl border border-emerald-200 bg-emerald-50/70 px-3.5 py-2.5 text-xs font-semibold text-emerald-800 select-none">
                   <input
                     type="checkbox"
@@ -1996,33 +2022,31 @@ export default function AdminDashboardClient({
 
       {/* ================= MODAL PREVIEW & CETAK PDF INVOICE ================= */}
       {previewInvoice && (
-        <div className="fixed inset-0 z-50 flex flex-col items-center overflow-y-auto bg-slate-900/60 p-4 backdrop-blur-xs print:static print:inset-auto print:block print:bg-white print:p-0">
+        <div className="fixed inset-0 z-50 flex flex-col items-center overflow-y-auto bg-slate-900/60 p-3 backdrop-blur-xs sm:p-4 print:static print:inset-auto print:block print:bg-white print:p-0">
           {/* Action Toolbar Atas (Sembunyi saat Print PDF) */}
-          <div className="mb-4 flex w-full max-w-3xl flex-wrap items-center justify-between gap-3 rounded-2xl bg-white px-5 py-3 shadow-xl print:hidden">
-            <div className="flex items-center gap-2">
-              <span className="text-xs font-extrabold text-slate-800">
-                Preview Nota: {previewInvoice.invoice_number}
-              </span>
-            </div>
+          <div className="mb-3 flex w-full max-w-3xl flex-wrap items-center justify-between gap-2.5 rounded-2xl bg-white px-4 py-3 shadow-xl sm:px-5 print:hidden">
+            <span className="text-xs font-extrabold text-slate-800">
+              Nota: {previewInvoice.invoice_number}
+            </span>
 
             <div className="flex items-center gap-2">
               <a
                 href={buildCustomerWaLink(previewInvoice)}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="inline-flex items-center gap-1.5 rounded-xl border border-emerald-200 bg-emerald-50 px-3.5 py-2 text-xs font-bold text-emerald-700 transition hover:bg-emerald-600 hover:text-white"
+                className="inline-flex items-center gap-1.5 rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs font-bold text-emerald-700 transition hover:bg-emerald-600 hover:text-white"
               >
                 <MessageCircle className="h-3.5 w-3.5" />
-                <span>Kirim ke WA</span>
+                <span>Kirim WA</span>
               </a>
 
               <button
                 type="button"
                 onClick={() => window.print()}
-                className="inline-flex items-center gap-1.5 rounded-xl bg-blue-600 px-4 py-2 text-xs font-bold text-white shadow-sm transition hover:bg-blue-700"
+                className="inline-flex items-center gap-1.5 rounded-xl bg-blue-600 px-3.5 py-2 text-xs font-bold text-white shadow-sm transition hover:bg-blue-700"
               >
                 <Printer className="h-3.5 w-3.5" />
-                <span>Cetak / Simpan PDF</span>
+                <span>Cetak PDF</span>
               </button>
 
               <button
@@ -2035,53 +2059,59 @@ export default function AdminDashboardClient({
             </div>
           </div>
 
-          {/* KERTAS NOTA / INVOICE IRSAND GADGET */}
+          {/* KERTAS NOTA / INVOICE IRSAND GADGET (Compact agar muat 1 lembar kertas) */}
           <div
             id="printable-invoice"
-            className="w-full max-w-3xl rounded-3xl border border-slate-200 bg-white p-8 text-slate-900 shadow-2xl sm:p-10 print:max-w-none print:rounded-none print:border-0 print:p-6 print:shadow-none"
+            className="w-full max-w-3xl rounded-3xl border border-slate-200 bg-white p-5 text-slate-900 shadow-2xl sm:p-8 print:max-w-none print:rounded-none print:border-0 print:p-4 print:shadow-none"
           >
-            {/* Header Kop Toko */}
-            <div className="flex flex-col justify-between gap-6 border-b-2 border-blue-600 pb-6 sm:flex-row sm:items-start">
-              <div className="flex items-center gap-3.5">
-                <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-blue-600 text-white">
-                  <Smartphone className="h-6 w-6" />
+            {/* Header Kop Toko dengan Logo Kecil */}
+            <div className="flex flex-col justify-between gap-4 border-b-2 border-blue-600 pb-4 sm:flex-row sm:items-center">
+              <div className="flex items-center gap-3">
+                {/* Logo IRSAND GADGET Ukuran Ringkas */}
+                <div className="print-exact inline-flex shrink-0 items-center rounded-xl bg-black px-2.5 py-1.5">
+                  <img
+                    src="/logo-irsand.jpg"
+                    alt="IRSAND GADGET"
+                    className="h-7 w-auto object-contain sm:h-8"
+                  />
                 </div>
+
                 <div>
-                  <h2 className="text-xl font-extrabold tracking-tight text-slate-900 uppercase">
+                  <p className="text-xs font-extrabold tracking-tight text-slate-900 uppercase sm:text-sm">
                     IRSAND GADGET
-                  </h2>
-                  <p className="text-xs font-semibold text-blue-600">
-                    Jual Beli & Tukar Tambah Smartphone Terpercaya
                   </p>
-                  <p className="mt-0.5 text-[11px] text-slate-500">
-                    Instagram: @irsand.gadget • Official Store Receipt
+                  <p className="text-[11px] font-semibold text-blue-600">
+                    Jual Beli & Tukar Tambah Smartphone
+                  </p>
+                  <p className="text-[10px] text-slate-500">
+                    Instagram: @irsand.gadget
                   </p>
                 </div>
               </div>
 
               <div className="text-left sm:text-right">
-                <span className="inline-block rounded-lg bg-blue-50 px-3 py-1 text-xs font-extrabold tracking-wider text-blue-700 uppercase">
+                <span className="print-exact inline-block rounded-md bg-blue-50 px-2.5 py-0.5 text-[11px] font-extrabold tracking-wider text-blue-700 uppercase">
                   INVOICE PENJUALAN
                 </span>
-                <p className="mt-2 text-sm font-extrabold text-slate-900">
+                <p className="mt-1 text-sm font-extrabold text-slate-900">
                   {previewInvoice.invoice_number}
                 </p>
-                <p className="text-xs text-slate-500">
+                <p className="text-[11px] text-slate-500">
                   Tanggal: {previewInvoice.invoice_date}
                 </p>
               </div>
             </div>
 
             {/* Info Pembeli & Pembayaran */}
-            <div className="mt-6 grid gap-4 rounded-2xl bg-slate-50/90 p-5 sm:grid-cols-2">
+            <div className="mt-4 grid gap-3 rounded-2xl bg-slate-50/90 p-4 sm:grid-cols-2">
               <div>
                 <p className="text-[10px] font-bold tracking-wider text-slate-400 uppercase">
                   DITAGIHKAN KEPADA
                 </p>
-                <p className="mt-1 text-base font-extrabold text-slate-900">
+                <p className="mt-0.5 text-sm font-extrabold text-slate-900 sm:text-base">
                   {previewInvoice.customer_name}
                 </p>
-                <p className="mt-0.5 text-xs text-slate-600">
+                <p className="text-xs text-slate-600">
                   Telp / WA: {previewInvoice.customer_phone || '-'}
                 </p>
               </div>
@@ -2090,9 +2120,9 @@ export default function AdminDashboardClient({
                 <p className="text-[10px] font-bold tracking-wider text-slate-400 uppercase">
                   STATUS & PEMBAYARAN
                 </p>
-                <div className="mt-1.5 flex items-center gap-2 sm:justify-end">
+                <div className="mt-1 flex items-center gap-2 sm:justify-end">
                   <span
-                    className={`rounded-md px-2.5 py-0.5 text-xs font-extrabold uppercase ${
+                    className={`print-exact rounded-md px-2.5 py-0.5 text-[11px] font-extrabold uppercase ${
                       previewInvoice.status === 'LUNAS'
                         ? 'bg-emerald-100 text-emerald-700'
                         : 'bg-amber-100 text-amber-700'
@@ -2100,7 +2130,7 @@ export default function AdminDashboardClient({
                   >
                     {previewInvoice.status}
                   </span>
-                  <span className="rounded-md bg-blue-100 px-2.5 py-0.5 text-xs font-bold text-blue-700 uppercase">
+                  <span className="print-exact rounded-md bg-blue-100 px-2.5 py-0.5 text-[11px] font-bold text-blue-700 uppercase">
                     {previewInvoice.payment_method}
                   </span>
                 </div>
@@ -2108,44 +2138,44 @@ export default function AdminDashboardClient({
             </div>
 
             {/* Tabel Item Unit HP */}
-            <div className="mt-6 overflow-x-auto">
+            <div className="mt-4 overflow-x-auto">
               <table className="w-full border-collapse text-left">
                 <thead>
-                  <tr className="border-b-2 border-slate-200 text-[11px] font-extrabold tracking-wider text-slate-500 uppercase">
-                    <th className="py-3 pr-3">NO</th>
-                    <th className="py-3 pr-3">UNIT HP / SPESIFIKASI</th>
-                    <th className="py-3 pr-3">KONDISI</th>
-                    <th className="py-3 pr-3">GARANSI</th>
-                    <th className="py-3 pr-3 text-center">QTY</th>
-                    <th className="py-3 text-right">HARGA</th>
+                  <tr className="border-b-2 border-slate-200 text-[10px] font-extrabold tracking-wider text-slate-500 uppercase sm:text-[11px]">
+                    <th className="py-2.5 pr-2">NO</th>
+                    <th className="py-2.5 pr-2">UNIT HP / SPESIFIKASI</th>
+                    <th className="py-2.5 pr-2">KONDISI</th>
+                    <th className="py-2.5 pr-2">GARANSI</th>
+                    <th className="py-2.5 pr-2 text-center">QTY</th>
+                    <th className="py-2.5 text-right">HARGA</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100 text-xs">
                   {previewInvoice.items.map((it, i) => (
                     <tr key={i}>
-                      <td className="py-3.5 pr-3 font-semibold text-slate-500">
+                      <td className="py-2.5 pr-2 font-semibold text-slate-500">
                         {i + 1}
                       </td>
-                      <td className="py-3.5 pr-3">
+                      <td className="py-2.5 pr-2">
                         <p className="font-extrabold text-slate-900 uppercase">
                           {it.item_name}
                         </p>
                         {it.imei_sn && (
-                          <p className="mt-0.5 font-mono text-[11px] text-slate-500">
+                          <p className="mt-0.5 font-mono text-[10px] text-slate-500 sm:text-[11px]">
                             IMEI / SN: {it.imei_sn}
                           </p>
                         )}
                       </td>
-                      <td className="py-3.5 pr-3 font-semibold text-slate-700">
+                      <td className="py-2.5 pr-2 font-semibold text-slate-700">
                         {it.condition}
                       </td>
-                      <td className="py-3.5 pr-3 font-semibold text-blue-600">
+                      <td className="py-2.5 pr-2 font-semibold text-blue-600">
                         {it.warranty}
                       </td>
-                      <td className="py-3.5 pr-3 text-center font-bold text-slate-800">
+                      <td className="py-2.5 pr-2 text-center font-bold text-slate-800">
                         {it.qty}
                       </td>
-                      <td className="py-3.5 text-right font-extrabold text-slate-900">
+                      <td className="py-2.5 text-right font-extrabold whitespace-nowrap text-slate-900">
                         {formatRupiah(it.price * it.qty)}
                       </td>
                     </tr>
@@ -2155,17 +2185,17 @@ export default function AdminDashboardClient({
             </div>
 
             {/* Total Pembayaran */}
-            <div className="mt-6 flex justify-end border-t-2 border-slate-200 pt-4">
-              <div className="w-full max-w-xs space-y-2">
+            <div className="mt-4 flex justify-end border-t-2 border-slate-200 pt-3">
+              <div className="w-full max-w-xs space-y-1.5">
                 <div className="flex items-center justify-between text-xs text-slate-500">
                   <span>Subtotal</span>
                   <span>{formatRupiah(previewInvoice.total_amount)}</span>
                 </div>
-                <div className="flex items-center justify-between rounded-xl bg-blue-600 px-4 py-3 text-white">
+                <div className="print-exact flex items-center justify-between rounded-xl bg-blue-600 px-4 py-2.5 text-white">
                   <span className="text-xs font-bold uppercase">
                     Total Bayar
                   </span>
-                  <span className="text-base font-extrabold">
+                  <span className="text-sm font-extrabold sm:text-base">
                     {formatRupiah(previewInvoice.total_amount)}
                   </span>
                 </div>
@@ -2173,13 +2203,13 @@ export default function AdminDashboardClient({
             </div>
 
             {/* Catatan & Tanda Tangan */}
-            <div className="mt-8 grid gap-6 border-t border-slate-100 pt-6 sm:grid-cols-12">
+            <div className="mt-6 grid gap-5 border-t border-slate-100 pt-4 sm:grid-cols-12">
               <div className="sm:col-span-7">
                 <div className="flex items-center gap-1.5 text-xs font-bold text-slate-700">
                   <ShieldCheck className="h-4 w-4 text-blue-600" />
                   <span>Catatan & Ketentuan Garansi</span>
                 </div>
-                <p className="mt-1.5 text-[11px] leading-relaxed text-slate-500">
+                <p className="mt-1 text-[11px] leading-relaxed text-slate-500">
                   {previewInvoice.notes || '-'}
                 </p>
               </div>
@@ -2187,7 +2217,7 @@ export default function AdminDashboardClient({
               <div className="flex justify-between gap-6 text-center text-xs sm:col-span-5 sm:justify-end">
                 <div>
                   <p className="text-slate-400">Pembeli,</p>
-                  <div className="h-14" />
+                  <div className="h-12" />
                   <p className="border-t border-slate-300 px-3 pt-1 font-bold text-slate-800">
                     {previewInvoice.customer_name}
                   </p>
@@ -2195,7 +2225,7 @@ export default function AdminDashboardClient({
 
                 <div>
                   <p className="text-slate-400">Hormat Kami,</p>
-                  <div className="h-14" />
+                  <div className="h-12" />
                   <p className="border-t border-slate-300 px-3 pt-1 font-bold text-blue-600">
                     IRSAND GADGET
                   </p>
