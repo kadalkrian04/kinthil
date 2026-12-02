@@ -1,17 +1,10 @@
 import { NextResponse } from 'next/server';
-import { cookies } from 'next/headers';
 import { sql } from '../../../lib/db';
-import { COOKIE_NAME, verifySessionToken } from '../../../lib/auth';
-
-async function checkAuth() {
-  const cookieStore = await cookies();
-  const token = cookieStore.get(COOKIE_NAME)?.value;
-  return verifySessionToken(token);
-}
+import { getCurrentAdmin } from '../../../lib/auth';
 
 export async function POST(request: Request) {
-  const session = await checkAuth();
-  if (!session) {
+  const admin = await getCurrentAdmin();
+  if (!admin) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
   }
 
@@ -40,9 +33,10 @@ export async function POST(request: Request) {
 
     const rows = await sql`
       INSERT INTO transactions (
-        type, category, title, imei, amount, payment_method, notes, transaction_date
+        admin_id, type, category, title, imei, amount, payment_method, notes, transaction_date
       )
       VALUES (
+        ${admin.id},
         ${type},
         ${category || (type === 'IN' ? 'Penjualan HP' : 'Kulakan HP')},
         ${title},
@@ -59,6 +53,7 @@ export async function POST(request: Request) {
     return NextResponse.json({
       transaction: {
         ...created,
+        id: Number(created.id),
         amount: Number(created.amount),
         transaction_date: String(created.transaction_date).slice(0, 10),
       },
@@ -73,8 +68,8 @@ export async function POST(request: Request) {
 }
 
 export async function DELETE(request: Request) {
-  const session = await checkAuth();
-  if (!session) {
+  const admin = await getCurrentAdmin();
+  if (!admin) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
   }
 
@@ -85,7 +80,10 @@ export async function DELETE(request: Request) {
       return NextResponse.json({ error: 'ID tidak valid' }, { status: 400 });
     }
 
-    await sql`DELETE FROM transactions WHERE id = ${id}`;
+    await sql`
+      DELETE FROM transactions
+      WHERE id = ${id} AND admin_id = ${admin.id}
+    `;
     return NextResponse.json({ ok: true });
   } catch {
     return NextResponse.json(

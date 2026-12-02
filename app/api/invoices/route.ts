@@ -1,13 +1,6 @@
 import { NextResponse } from 'next/server';
-import { cookies } from 'next/headers';
 import { sql } from '../../../lib/db';
-import { COOKIE_NAME, verifySessionToken } from '../../../lib/auth';
-
-async function checkAuth() {
-  const cookieStore = await cookies();
-  const token = cookieStore.get(COOKIE_NAME)?.value;
-  return verifySessionToken(token);
-}
+import { getCurrentAdmin } from '../../../lib/auth';
 
 function formatDateISO(val: unknown): string {
   if (val instanceof Date) {
@@ -31,8 +24,8 @@ function formatDateISO(val: unknown): string {
 }
 
 export async function POST(request: Request) {
-  const session = await checkAuth();
-  if (!session) {
+  const admin = await getCurrentAdmin();
+  if (!admin) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
   }
 
@@ -41,7 +34,8 @@ export async function POST(request: Request) {
       ALTER TABLE invoices
       ADD COLUMN IF NOT EXISTS payment_method VARCHAR(30) DEFAULT 'TRANSFER',
       ADD COLUMN IF NOT EXISTS buyer_signature TEXT,
-      ADD COLUMN IF NOT EXISTS seller_signature TEXT
+      ADD COLUMN IF NOT EXISTS seller_signature TEXT,
+      ADD COLUMN IF NOT EXISTS admin_id INTEGER
     `;
 
     const body = await request.json();
@@ -89,9 +83,18 @@ export async function POST(request: Request) {
       0
     );
 
-    const finalInvoiceNumber =
+    let finalInvoiceNumber =
       (invoice_number && String(invoice_number).trim()) ||
-      `INV-IG-${Date.now().toString().slice(-6)}`;
+      `INV-IG-U${admin.id}-${Date.now().toString().slice(-6)}`;
+
+    // Pastikan nomor invoice unik jika kebetulan sama dengan akun lain
+    const duplicateCheck = await sql`
+      SELECT id FROM invoices WHERE invoice_number = ${finalInvoiceNumber} LIMIT 1
+    `;
+    if (duplicateCheck.length > 0) {
+      finalInvoiceNumber = `${finalInvoiceNumber}-${Date.now().toString().slice(-3)}`;
+    }
+
     const finalDate =
       invoice_date || new Date().toISOString().slice(0, 10);
     const finalPayment = payment_method || 'TRANSFER';
@@ -99,9 +102,10 @@ export async function POST(request: Request) {
 
     const invRows = await sql`
       INSERT INTO invoices (
-        invoice_number, customer_name, customer_phone, payment_method, status, total_amount, notes, invoice_date, buyer_signature, seller_signature
+        admin_id, invoice_number, customer_name, customer_phone, payment_method, status, total_amount, notes, invoice_date, buyer_signature, seller_signature
       )
       VALUES (
+        ${admin.id},
         ${finalInvoiceNumber},
         ${String(customer_name).trim()},
         ${customer_phone ? String(customer_phone).trim() : null},
@@ -166,9 +170,10 @@ export async function POST(request: Request) {
 
       const txRows = await sql`
         INSERT INTO transactions (
-          type, category, title, imei, amount, payment_method, notes, transaction_date
+          admin_id, type, category, title, imei, amount, payment_method, notes, transaction_date
         )
         VALUES (
+          ${admin.id},
           'IN',
           'Penjualan HP',
           ${txTitle},
@@ -228,8 +233,8 @@ export async function POST(request: Request) {
 }
 
 export async function PATCH(request: Request) {
-  const session = await checkAuth();
-  if (!session) {
+  const admin = await getCurrentAdmin();
+  if (!admin) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
   }
 
@@ -238,7 +243,10 @@ export async function PATCH(request: Request) {
     const { id, buyer_signature, seller_signature, status } = body;
 
     if (!id) {
-      return NextResponse.json({ error: 'ID invoice tidak valid' }, { status: 400 });
+      return NextResponse.json(
+        { error: 'ID invoice tidak valid' },
+        { status: 400 }
+      );
     }
 
     await sql`
@@ -247,7 +255,7 @@ export async function PATCH(request: Request) {
         buyer_signature = ${buyer_signature ?? null},
         seller_signature = ${seller_signature ?? null},
         status = COALESCE(${status ?? null}, status)
-      WHERE id = ${Number(id)}
+      WHERE id = ${Number(id)} AND admin_id = ${admin.id}
     `;
 
     return NextResponse.json({ ok: true });
@@ -261,8 +269,8 @@ export async function PATCH(request: Request) {
 }
 
 export async function DELETE(request: Request) {
-  const session = await checkAuth();
-  if (!session) {
+  const admin = await getCurrentAdmin();
+  if (!admin) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
   }
 
@@ -273,7 +281,10 @@ export async function DELETE(request: Request) {
       return NextResponse.json({ error: 'ID tidak valid' }, { status: 400 });
     }
 
-    await sql`DELETE FROM invoices WHERE id = ${id}`;
+    await sql`
+      DELETE FROM invoices
+      WHERE id = ${id} AND admin_id = ${admin.id}
+    `;
     return NextResponse.json({ ok: true });
   } catch {
     return NextResponse.json(

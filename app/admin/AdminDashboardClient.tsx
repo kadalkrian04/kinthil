@@ -33,6 +33,8 @@ import {
   AlertCircle,
   RotateCcw,
   Sparkles,
+  UserPlus,
+  Users,
 } from 'lucide-react';
 import SignaturePad from './SignaturePad';
 import type { LandingContent, ShowcaseItem } from '../../lib/landing';
@@ -76,11 +78,20 @@ export interface InvoiceRecord {
 }
 
 export interface AdminProfileData {
+  id: number;
   username: string;
   display_name: string;
   store_name: string;
   whatsapp_number: string;
   instagram_handle: string;
+  role: 'owner' | 'seller';
+}
+
+export interface SellerAccountItem {
+  id: number;
+  username: string;
+  display_name: string;
+  role: 'seller';
 }
 
 const IN_CATEGORIES = [
@@ -108,13 +119,13 @@ function formatRupiah(angka: number) {
   }).format(angka);
 }
 
-function generateInvoiceNo(count: number) {
+function generateInvoiceNo(count: number, userId: number) {
   const now = new Date();
   const y = now.getFullYear();
   const m = String(now.getMonth() + 1).padStart(2, '0');
   const d = String(now.getDate()).padStart(2, '0');
   const seq = String(count + 1).padStart(3, '0');
-  return `INV-IG-${y}${m}${d}-${seq}`;
+  return `INV-IG${userId}-${y}${m}${d}-${seq}`;
 }
 
 type NavTab = 'dashboard' | 'reports' | 'invoice' | 'landing' | 'profile';
@@ -144,12 +155,14 @@ export default function AdminDashboardClient({
   initialTransactions,
   initialInvoices,
   initialProfile,
+  initialSellers,
   initialLanding,
   defaultLanding,
 }: {
   initialTransactions: TransactionItem[];
   initialInvoices: InvoiceRecord[];
   initialProfile: AdminProfileData;
+  initialSellers: SellerAccountItem[];
   initialLanding: LandingContent;
   defaultLanding: LandingContent;
 }) {
@@ -161,6 +174,9 @@ export default function AdminDashboardClient({
     useState<TransactionItem[]>(initialTransactions);
   const [invoices, setInvoices] = useState<InvoiceRecord[]>(initialInvoices);
   const [profile, setProfile] = useState<AdminProfileData>(initialProfile);
+  const [sellers, setSellers] = useState<SellerAccountItem[]>(initialSellers);
+
+  const isOwner = profile.role === 'owner';
 
   // Landing Page Editor State
   const [landingDraft, setLandingDraft] =
@@ -198,7 +214,7 @@ export default function AdminDashboardClient({
   const [invoiceSearch, setInvoiceSearch] = useState('');
   const [isCreateInvoiceOpen, setIsCreateInvoiceOpen] = useState(false);
   const [invNumber, setInvNumber] = useState(() =>
-    generateInvoiceNo(initialInvoices.length)
+    generateInvoiceNo(initialInvoices.length, initialProfile.id)
   );
   const [invDate, setInvDate] = useState(() =>
     new Date().toISOString().slice(0, 10)
@@ -265,6 +281,18 @@ export default function AdminDashboardClient({
   const [showPasswords, setShowPasswords] = useState(false);
   const [passwordError, setPasswordError] = useState('');
   const [savingPassword, setSavingPassword] = useState(false);
+
+  // Form Buat & Reset Akun Adek (Khusus Owner)
+  const [newSellerName, setNewSellerName] = useState('');
+  const [newSellerUsername, setNewSellerUsername] = useState('');
+  const [newSellerPassword, setNewSellerPassword] = useState('');
+  const [sellerFormError, setSellerFormError] = useState('');
+  const [creatingSeller, setCreatingSeller] = useState(false);
+
+  const [resetTargetSeller, setResetTargetSeller] =
+    useState<SellerAccountItem | null>(null);
+  const [resetSellerPassValue, setResetSellerPassValue] = useState('');
+  const [resettingSellerPass, setResettingSellerPass] = useState(false);
 
   const [toast, setToast] = useState('');
 
@@ -363,7 +391,7 @@ export default function AdminDashboardClient({
   }
 
   function openNewInvoiceModal() {
-    setInvNumber(generateInvoiceNo(invoices.length));
+    setInvNumber(generateInvoiceNo(invoices.length, profile.id));
     setInvDate(new Date().toISOString().slice(0, 10));
     setCustomerName('');
     setCustomerPhone('');
@@ -599,7 +627,7 @@ export default function AdminDashboardClient({
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
     link.href = url;
-    link.download = `Laporan-IrsandGadget-${reportPeriod}-${new Date()
+    link.download = `Laporan-${profile.display_name}-${reportPeriod}-${new Date()
       .toISOString()
       .slice(0, 10)}.csv`;
     link.click();
@@ -760,7 +788,7 @@ export default function AdminDashboardClient({
       const data = await res.json();
       if (res.ok && data.profile) {
         setProfile(data.profile);
-        showToast('Profil admin & toko berhasil diperbarui!');
+        showToast('Profil admin berhasil diperbarui!');
       } else {
         alert(data.error || 'Gagal memperbarui profil.');
       }
@@ -801,7 +829,7 @@ export default function AdminDashboardClient({
         setCurrentPassword('');
         setNewPassword('');
         setConfirmPassword('');
-        showToast('Password admin berhasil diubah!');
+        showToast('Password berhasil diubah!');
       } else {
         setPasswordError(data.error || 'Gagal mengganti password.');
       }
@@ -809,6 +837,114 @@ export default function AdminDashboardClient({
       setPasswordError('Terjadi kesalahan jaringan.');
     } finally {
       setSavingPassword(false);
+    }
+  }
+
+  async function handleCreateSellerAccount(e: React.FormEvent) {
+    e.preventDefault();
+    setSellerFormError('');
+
+    if (newSellerUsername.trim().length < 3) {
+      setSellerFormError('Username adek minimal 3 karakter.');
+      return;
+    }
+    if (newSellerPassword.length < 6) {
+      setSellerFormError('Password adek minimal 6 karakter.');
+      return;
+    }
+
+    setCreatingSeller(true);
+    try {
+      const res = await fetch('/api/admin/profile', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'create_seller',
+          display_name: newSellerName.trim(),
+          username: newSellerUsername.trim(),
+          password: newSellerPassword,
+        }),
+      });
+
+      const data = await res.json();
+      if (res.ok && data.account) {
+        setSellers((prev) => [...prev, data.account]);
+        setNewSellerName('');
+        setNewSellerUsername('');
+        setNewSellerPassword('');
+        showToast(
+          `Akun terpisah untuk ${data.account.display_name} berhasil dibuat!`
+        );
+      } else {
+        setSellerFormError(data.error || 'Gagal membuat akun baru.');
+      }
+    } catch {
+      setSellerFormError('Koneksi bermasalah.');
+    } finally {
+      setCreatingSeller(false);
+    }
+  }
+
+  async function handleResetSellerPassword(e: React.FormEvent) {
+    e.preventDefault();
+    if (!resetTargetSeller || resetSellerPassValue.length < 6) {
+      alert('Password baru minimal 6 karakter.');
+      return;
+    }
+
+    setResettingSellerPass(true);
+    try {
+      const res = await fetch('/api/admin/profile', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'reset_seller_password',
+          target_id: resetTargetSeller.id,
+          new_password: resetSellerPassValue,
+        }),
+      });
+
+      if (res.ok) {
+        setResetTargetSeller(null);
+        setResetSellerPassValue('');
+        showToast('Password akun penjual berhasil direset!');
+      } else {
+        alert('Gagal mereset password.');
+      }
+    } catch {
+      alert('Koneksi bermasalah.');
+    } finally {
+      setResettingSellerPass(false);
+    }
+  }
+
+  async function handleDeleteSeller(seller: SellerAccountItem) {
+    if (
+      !confirm(
+        `Hapus akun login "${seller.display_name}" (@${seller.username})?`
+      )
+    ) {
+      return;
+    }
+
+    try {
+      const res = await fetch('/api/admin/profile', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'delete_seller',
+          target_id: seller.id,
+        }),
+      });
+
+      if (res.ok) {
+        setSellers((prev) => prev.filter((s) => s.id !== seller.id));
+        showToast('Akun penjual berhasil dihapus.');
+      } else {
+        alert('Gagal menghapus akun.');
+      }
+    } catch {
+      alert('Koneksi bermasalah.');
     }
   }
 
@@ -830,7 +966,7 @@ export default function AdminDashboardClient({
       : '•';
 
     const text = encodeURIComponent(
-      `Halo Kak *${inv.customer_name}*,\nTerima kasih telah berbelanja di *${profile.store_name}*.\n\n*INVOICE RESMI*\nNo: ${inv.invoice_number}\nTanggal: ${inv.invoice_date}\nStatus: ${inv.status} (${inv.payment_method})\n\n*Rincian Unit:*\n${itemLines}\n\n*Total Bayar: ${formatRupiah(inv.total_amount)}*\n${signStatus}\n\nSimpan bukti transaksi ini sebagai klaim garansi toko ya Kak.`
+      `Halo Kak *${inv.customer_name}*,\nTerima kasih telah berbelanja di *${profile.store_name}*.\n\n*INVOICE RESMI*\nNo: ${inv.invoice_number}\nTanggal: ${inv.invoice_date}\nSales: ${profile.display_name}\nStatus: ${inv.status} (${inv.payment_method})\n\n*Rincian Unit:*\n${itemLines}\n\n*Total Bayar: ${formatRupiah(inv.total_amount)}*\n${signStatus}\n\nSimpan bukti transaksi ini sebagai klaim garansi toko ya Kak.`
     );
 
     return formattedPhone
@@ -849,38 +985,51 @@ export default function AdminDashboardClient({
     label: string;
     mobileLabel: string;
     icon: React.ReactNode;
-  }[] = [
-    {
-      id: 'dashboard',
-      label: 'Dashboard',
-      mobileLabel: 'Home',
-      icon: <LayoutDashboard className="h-4 w-4" />,
-    },
-    {
-      id: 'reports',
-      label: 'Reports',
-      mobileLabel: 'Reports',
-      icon: <BarChart3 className="h-4 w-4" />,
-    },
-    {
-      id: 'invoice',
-      label: 'Invoice',
-      mobileLabel: 'Invoice',
-      icon: <FileText className="h-4 w-4" />,
-    },
-    {
-      id: 'landing',
-      label: 'Tampilan Web',
-      mobileLabel: 'Web',
-      icon: <Globe className="h-4 w-4" />,
-    },
-    {
+  }[] = useMemo(() => {
+    const base: {
+      id: NavTab;
+      label: string;
+      mobileLabel: string;
+      icon: React.ReactNode;
+    }[] = [
+      {
+        id: 'dashboard',
+        label: 'Dashboard',
+        mobileLabel: 'Home',
+        icon: <LayoutDashboard className="h-4 w-4" />,
+      },
+      {
+        id: 'reports',
+        label: 'Reports',
+        mobileLabel: 'Reports',
+        icon: <BarChart3 className="h-4 w-4" />,
+      },
+      {
+        id: 'invoice',
+        label: 'Invoice',
+        mobileLabel: 'Invoice',
+        icon: <FileText className="h-4 w-4" />,
+      },
+    ];
+
+    if (isOwner) {
+      base.push({
+        id: 'landing',
+        label: 'Tampilan Web',
+        mobileLabel: 'Web',
+        icon: <Globe className="h-4 w-4" />,
+      });
+    }
+
+    base.push({
       id: 'profile',
       label: 'Profile',
       mobileLabel: 'Profile',
       icon: <User className="h-4 w-4" />,
-    },
-  ];
+    });
+
+    return base;
+  }, [isOwner]);
 
   const isA5 = paperSize === 'A5';
   const currentShowcaseDraft = landingDraft.showcase[editShowcaseTab];
@@ -929,8 +1078,8 @@ export default function AdminDashboardClient({
               <p className="text-sm font-extrabold tracking-tight text-slate-900 uppercase">
                 {profile.store_name}
               </p>
-              <p className="text-[11px] font-medium text-slate-400">
-                Management System
+              <p className="text-[11px] font-semibold text-blue-600 capitalize">
+                Kas: {profile.display_name}
               </p>
             </div>
           </div>
@@ -984,22 +1133,25 @@ export default function AdminDashboardClient({
               </button>
               <div>
                 <h1 className="text-base font-extrabold tracking-tight text-slate-900 sm:text-xl">
-                  {activeNav === 'dashboard' && 'Dashboard'}
-                  {activeNav === 'reports' && 'Financial Reports'}
-                  {activeNav === 'invoice' && 'Invoice & Nota'}
+                  {activeNav === 'dashboard' &&
+                    `Dashboard — ${profile.display_name}`}
+                  {activeNav === 'reports' &&
+                    `Financial Reports — ${profile.display_name}`}
+                  {activeNav === 'invoice' &&
+                    `Invoice — ${profile.display_name}`}
                   {activeNav === 'landing' && 'Edit Tampilan Web'}
-                  {activeNav === 'profile' && 'Profile Admin'}
+                  {activeNav === 'profile' && 'Profile & Akun'}
                 </h1>
                 <p className="hidden text-xs text-slate-400 sm:block">
                   {activeNav === 'reports'
-                    ? 'Laporan gabungan uang masuk & uang keluar per periode'
+                    ? `Laporan arus kas pribadi ${profile.display_name} (${profile.store_name})`
                     : activeNav === 'invoice'
-                      ? `Buat dan cetak nota invoice resmi ${profile.store_name}`
+                      ? `Nota penjualan pribadi ${profile.display_name} • ${profile.store_name}`
                       : activeNav === 'landing'
-                        ? 'Ubah teks halaman depan, etalase iPhone Inter X–16 & sosmed tanpa edit kode'
+                        ? 'Ubah teks halaman depan, etalase iPhone Inter X–16 & sosmed'
                         : activeNav === 'profile'
-                          ? 'Kelola identitas akun admin, informasi toko & password login'
-                          : `Ringkasan arus kas dan aktivitas penjualan ${profile.store_name}`}
+                          ? 'Kelola akun login, ganti password & akun penjual terpisah'
+                          : `Catatan modal dan penjualan terpisah milik ${profile.display_name}`}
                 </p>
               </div>
             </div>
@@ -1027,7 +1179,7 @@ export default function AdminDashboardClient({
                     {profile.display_name}
                   </p>
                   <p className="text-[10px] font-semibold text-blue-600">
-                    {profile.store_name}
+                    {isOwner ? 'Owner • Kas Pribadi' : 'Penjual • Kas Pribadi'}
                   </p>
                 </div>
               </button>
@@ -1052,7 +1204,7 @@ export default function AdminDashboardClient({
                     </div>
                     <div className="min-w-0">
                       <p className="text-xs font-medium text-slate-400">
-                        Saldo Kas Bersih
+                        Saldo Kas ({profile.display_name})
                       </p>
                       <p className="mt-0.5 truncate text-base font-extrabold text-slate-900 sm:text-lg">
                         {formatRupiah(summary.balance)}
@@ -1109,7 +1261,7 @@ export default function AdminDashboardClient({
                         {invoices.length} Nota
                       </p>
                       <p className="mt-0.5 text-[11px] text-slate-400">
-                        {summary.count} catatan kas total
+                        {summary.count} catatan kas pribadi
                       </p>
                     </div>
                   </div>
@@ -1122,7 +1274,11 @@ export default function AdminDashboardClient({
                         Riwayat Transaksi & Penjualan
                       </h2>
                       <p className="mt-0.5 text-xs text-slate-400">
-                        Catat semua uang masuk dan keluar harian toko
+                        Catatan khusus akun{' '}
+                        <strong className="text-slate-600">
+                          {profile.display_name}
+                        </strong>{' '}
+                        (terpisah dari akun lain)
                       </p>
                     </div>
 
@@ -1388,11 +1544,11 @@ export default function AdminDashboardClient({
                 <section className="print-area flex flex-col justify-between gap-4 rounded-2xl border border-slate-200/80 bg-white p-5 shadow-2xs sm:flex-row sm:items-center sm:p-6">
                   <div>
                     <h2 className="text-lg font-extrabold tracking-tight text-slate-900">
-                      Financial Reports
+                      Financial Reports ({profile.display_name})
                     </h2>
                     <p className="mt-0.5 text-xs text-slate-400">
-                      Laporan gabungan uang masuk & uang keluar{' '}
-                      {profile.store_name}
+                      Laporan gabungan uang masuk & uang keluar pribadi{' '}
+                      {profile.display_name}
                     </p>
                   </div>
 
@@ -1945,10 +2101,9 @@ export default function AdminDashboardClient({
               </section>
             )}
 
-            {/* ================= VIEW 4: EDITOR TAMPILAN WEB (LANDING PAGE) ================= */}
-            {activeNav === 'landing' && (
+            {/* ================= VIEW 4: EDITOR TAMPILAN WEB (KHUSUS OWNER) ================= */}
+            {activeNav === 'landing' && isOwner && (
               <form onSubmit={handleSaveLanding} className="space-y-6">
-                {/* Bar Atas Simpan & Reset */}
                 <section className="flex flex-col justify-between gap-4 rounded-3xl border border-blue-100 bg-white p-5 shadow-2xs sm:flex-row sm:items-center sm:p-6">
                   <div className="flex items-center gap-3">
                     <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-blue-50 text-blue-600">
@@ -1990,9 +2145,7 @@ export default function AdminDashboardClient({
                   </div>
                 </section>
 
-                {/* Grid 2 Kolom: Hero & Sosmed */}
                 <div className="grid gap-6 lg:grid-cols-12">
-                  {/* Kiri: Hero Section */}
                   <section className="space-y-4 rounded-3xl border border-slate-200/70 bg-white p-5 shadow-2xs sm:p-6 lg:col-span-7">
                     <h3 className="border-b border-slate-100 pb-3 text-sm font-extrabold text-slate-900">
                       1. Bagian Atas (Hero Banner)
@@ -2090,7 +2243,6 @@ export default function AdminDashboardClient({
                     </div>
                   </section>
 
-                  {/* Kanan: WhatsApp, Instagram & TikTok */}
                   <section className="space-y-4 rounded-3xl border border-slate-200/70 bg-white p-5 shadow-2xs sm:p-6 lg:col-span-5">
                     <h3 className="border-b border-slate-100 pb-3 text-sm font-extrabold text-slate-900">
                       2. Kontak WhatsApp & Sosial Media
@@ -2227,7 +2379,6 @@ export default function AdminDashboardClient({
                   </section>
                 </div>
 
-                {/* Section 3: Editor 3 Tab Etalase Interaktif */}
                 <section className="space-y-4 rounded-3xl border border-slate-200/70 bg-white p-5 shadow-2xs sm:p-6">
                   <div className="flex flex-col justify-between gap-3 border-b border-slate-100 pb-4 sm:flex-row sm:items-center">
                     <div>
@@ -2235,8 +2386,8 @@ export default function AdminDashboardClient({
                         3. Etalase Interaktif & Mockup Layar HP
                       </h3>
                       <p className="text-xs text-slate-400">
-                        Pilih tab kategori di samping untuk mengedit isi masing-masing
-                        etalase
+                        Pilih tab kategori di samping untuk mengedit isi
+                        masing-masing etalase
                       </p>
                     </div>
 
@@ -2358,8 +2509,7 @@ export default function AdminDashboardClient({
                     />
                   </div>
 
-                  {/* Mockup Layar HP & 3 Baris QC */}
-                  <div className="rounded-2xl border border-blue-100 bg-blue-50/40 p-4 space-y-3">
+                  <div className="space-y-3 rounded-2xl border border-blue-100 bg-blue-50/40 p-4">
                     <p className="text-xs font-extrabold text-blue-700 uppercase">
                       Isi Layar Mockup HP (Kiri)
                     </p>
@@ -2402,7 +2552,7 @@ export default function AdminDashboardClient({
                     </div>
 
                     <div className="grid gap-3 sm:grid-cols-3">
-                      <div className="space-y-1.5 rounded-xl bg-white p-3 border border-slate-200/80">
+                      <div className="space-y-1.5 rounded-xl border border-slate-200/80 bg-white p-3">
                         <input
                           type="text"
                           value={currentShowcaseDraft.metric1Label}
@@ -2431,7 +2581,7 @@ export default function AdminDashboardClient({
                         />
                       </div>
 
-                      <div className="space-y-1.5 rounded-xl bg-white p-3 border border-slate-200/80">
+                      <div className="space-y-1.5 rounded-xl border border-slate-200/80 bg-white p-3">
                         <input
                           type="text"
                           value={currentShowcaseDraft.metric2Label}
@@ -2460,7 +2610,7 @@ export default function AdminDashboardClient({
                         />
                       </div>
 
-                      <div className="space-y-1.5 rounded-xl bg-white p-3 border border-slate-200/80">
+                      <div className="space-y-1.5 rounded-xl border border-slate-200/80 bg-white p-3">
                         <input
                           type="text"
                           value={currentShowcaseDraft.metric3Label}
@@ -2491,7 +2641,6 @@ export default function AdminDashboardClient({
                     </div>
                   </div>
 
-                  {/* 2 Kotak Highlight Kanan */}
                   <div className="grid gap-3 sm:grid-cols-2">
                     <div className="space-y-2 rounded-2xl border border-slate-200 p-3.5">
                       <p className="text-[11px] font-bold text-slate-400 uppercase">
@@ -2555,7 +2704,6 @@ export default function AdminDashboardClient({
                   </div>
                 </section>
 
-                {/* Section 4: 3 Kartu Layanan Bawah */}
                 <section className="space-y-4 rounded-3xl border border-slate-200/70 bg-white p-5 shadow-2xs sm:p-6">
                   <h3 className="border-b border-slate-100 pb-3 text-sm font-extrabold text-slate-900">
                     4. Bagian Keunggulan & 3 Kartu Layanan Bawah
@@ -2648,244 +2796,429 @@ export default function AdminDashboardClient({
               </form>
             )}
 
-            {/* ================= VIEW 5: PROFILE ADMIN & GANTI PASSWORD ================= */}
+            {/* ================= VIEW 5: PROFILE ADMIN, PASSWORD & AKUN ADEK ================= */}
             {activeNav === 'profile' && (
-              <div className="grid gap-6 lg:grid-cols-12">
-                <section className="rounded-3xl border border-slate-200/70 bg-white p-5 shadow-2xs sm:p-6 lg:col-span-7">
-                  <div className="flex items-center gap-3.5 border-b border-slate-100 pb-5">
-                    <img
-                      src="/icon-irsand.png"
-                      alt="IRSAND GADGET"
-                      className="h-14 w-14 rounded-full border border-blue-100 bg-white object-contain p-1 shadow-xs"
-                    />
-                    <div>
-                      <div className="flex items-center gap-2">
-                        <h2 className="text-base font-extrabold text-slate-900">
-                          Identitas Admin & Toko
-                        </h2>
-                        <span className="rounded-full bg-blue-50 px-2.5 py-0.5 text-[10px] font-bold text-blue-600">
-                          Owner
-                        </span>
-                      </div>
-                      <p className="mt-0.5 text-xs text-slate-400">
-                        Pengaturan nama tampilan admin, username login, dan info
-                        toko
-                      </p>
-                    </div>
-                  </div>
-
-                  <form onSubmit={handleSaveProfile} className="mt-5 space-y-4">
-                    <div className="grid gap-4 sm:grid-cols-2">
+              <div className="space-y-6">
+                <div className="grid gap-6 lg:grid-cols-12">
+                  {/* Kiri: Edit Identitas Akun */}
+                  <section className="rounded-3xl border border-slate-200/70 bg-white p-5 shadow-2xs sm:p-6 lg:col-span-7">
+                    <div className="flex items-center gap-3.5 border-b border-slate-100 pb-5">
+                      <img
+                        src="/icon-irsand.png"
+                        alt="IRSAND GADGET"
+                        className="h-14 w-14 rounded-full border border-blue-100 bg-white object-contain p-1 shadow-xs"
+                      />
                       <div>
-                        <label className="mb-1.5 block text-xs font-bold text-slate-700">
-                          Nama Tampilan Admin
-                        </label>
-                        <input
-                          type="text"
-                          required
-                          value={profDisplayName}
-                          onChange={(e) => setProfDisplayName(e.target.value)}
-                          placeholder="Irsand"
-                          className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-base text-slate-900 focus:border-blue-600 focus:outline-none"
-                        />
-                      </div>
-
-                      <div>
-                        <label className="mb-1.5 block text-xs font-bold text-slate-700">
-                          Username Login
-                        </label>
-                        <input
-                          type="text"
-                          required
-                          minLength={3}
-                          value={profUsername}
-                          onChange={(e) => setProfUsername(e.target.value)}
-                          placeholder="irsand"
-                          className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-base text-slate-900 focus:border-blue-600 focus:outline-none"
-                        />
-                      </div>
-                    </div>
-
-                    <div>
-                      <label className="mb-1.5 block text-xs font-bold text-slate-700">
-                        Nama Toko / Brand
-                      </label>
-                      <div className="relative">
-                        <Store className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-slate-400" />
-                        <input
-                          type="text"
-                          required
-                          value={profStoreName}
-                          onChange={(e) => setProfStoreName(e.target.value)}
-                          placeholder="IRSAND GADGET"
-                          className="w-full rounded-xl border border-slate-300 bg-white py-2.5 pr-4 pl-10 text-base font-bold text-slate-900 focus:border-blue-600 focus:outline-none"
-                        />
-                      </div>
-                    </div>
-
-                    <div className="grid gap-4 sm:grid-cols-2">
-                      <div>
-                        <label className="mb-1.5 block text-xs font-bold text-slate-700">
-                          WhatsApp Toko (Format 628...)
-                        </label>
-                        <input
-                          type="tel"
-                          value={profWhatsapp}
-                          onChange={(e) => setProfWhatsapp(e.target.value)}
-                          placeholder="6281234567890"
-                          className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-base text-slate-900 focus:border-blue-600 focus:outline-none"
-                        />
-                      </div>
-
-                      <div>
-                        <label className="mb-1.5 block text-xs font-bold text-slate-700">
-                          Username Instagram
-                        </label>
-                        <input
-                          type="text"
-                          value={profInstagram}
-                          onChange={(e) => setProfInstagram(e.target.value)}
-                          placeholder="@irsand.gadget"
-                          className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-base text-slate-900 focus:border-blue-600 focus:outline-none"
-                        />
-                      </div>
-                    </div>
-
-                    <div className="flex justify-end pt-2">
-                      <button
-                        type="submit"
-                        disabled={savingProfile}
-                        className="rounded-xl bg-blue-600 px-5 py-2.5 text-xs font-bold text-white shadow-sm shadow-blue-600/20 transition hover:bg-blue-700 disabled:opacity-60"
-                      >
-                        {savingProfile ? 'Menyimpan...' : 'Simpan Profil'}
-                      </button>
-                    </div>
-                  </form>
-                </section>
-
-                <div className="space-y-6 lg:col-span-5">
-                  <section className="rounded-3xl border border-slate-200/70 bg-white p-5 shadow-2xs sm:p-6">
-                    <div className="flex items-center gap-3 border-b border-slate-100 pb-4">
-                      <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-blue-50 text-blue-600">
-                        <KeyRound className="h-5 w-5" />
-                      </div>
-                      <div>
-                        <h2 className="text-base font-extrabold text-slate-900">
-                          Ganti Password Login
-                        </h2>
-                        <p className="text-xs text-slate-400">
-                          Tersimpan terenkripsi di NeonDB
+                        <div className="flex items-center gap-2">
+                          <h2 className="text-base font-extrabold text-slate-900">
+                            Identitas Akun ({profile.display_name})
+                          </h2>
+                          <span className="rounded-full bg-blue-50 px-2.5 py-0.5 text-[10px] font-bold text-blue-600">
+                            {isOwner ? 'Owner' : 'Penjual Terpisah'}
+                          </span>
+                        </div>
+                        <p className="mt-0.5 text-xs text-slate-400">
+                          Pengaturan nama tampilan di nota invoice dan username
+                          login
                         </p>
                       </div>
                     </div>
 
-                    {passwordError && (
-                      <div className="mt-4 flex items-center gap-2 rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-xs font-semibold text-rose-700">
-                        <AlertCircle className="h-4 w-4 shrink-0" />
-                        <span>{passwordError}</span>
-                      </div>
-                    )}
-
                     <form
-                      onSubmit={handleChangePassword}
-                      className="mt-4 space-y-3.5"
+                      onSubmit={handleSaveProfile}
+                      className="mt-5 space-y-4"
                     >
-                      <div>
-                        <label className="mb-1 block text-xs font-bold text-slate-700">
-                          Password Lama
-                        </label>
-                        <div className="relative">
+                      <div className="grid gap-4 sm:grid-cols-2">
+                        <div>
+                          <label className="mb-1.5 block text-xs font-bold text-slate-700">
+                            Nama Tampilan (Muncul di Nota)
+                          </label>
                           <input
-                            type={showPasswords ? 'text' : 'password'}
+                            type="text"
                             required
-                            value={currentPassword}
-                            onChange={(e) => setCurrentPassword(e.target.value)}
-                            placeholder="Masukkan password saat ini"
-                            className="w-full rounded-xl border border-slate-300 bg-white py-2.5 pr-10 pl-3.5 text-base text-slate-900 focus:border-blue-600 focus:outline-none"
+                            value={profDisplayName}
+                            onChange={(e) => setProfDisplayName(e.target.value)}
+                            placeholder="Irsand"
+                            className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-base text-slate-900 focus:border-blue-600 focus:outline-none"
                           />
-                          <button
-                            type="button"
-                            onClick={() => setShowPasswords(!showPasswords)}
-                            className="absolute top-1/2 right-3 -translate-y-1/2 p-1 text-slate-400 hover:text-blue-600"
-                          >
-                            {showPasswords ? (
-                              <EyeOff className="h-4 w-4" />
-                            ) : (
-                              <Eye className="h-4 w-4" />
-                            )}
-                          </button>
+                        </div>
+
+                        <div>
+                          <label className="mb-1.5 block text-xs font-bold text-slate-700">
+                            Username Login
+                          </label>
+                          <input
+                            type="text"
+                            required
+                            minLength={3}
+                            value={profUsername}
+                            onChange={(e) => setProfUsername(e.target.value)}
+                            placeholder="irsand"
+                            className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-base text-slate-900 focus:border-blue-600 focus:outline-none"
+                          />
                         </div>
                       </div>
 
-                      <div>
-                        <label className="mb-1 block text-xs font-bold text-slate-700">
-                          Password Baru (Minimal 6 karakter)
-                        </label>
-                        <input
-                          type={showPasswords ? 'text' : 'password'}
-                          required
-                          minLength={6}
-                          value={newPassword}
-                          onChange={(e) => setNewPassword(e.target.value)}
-                          placeholder="Password baru"
-                          className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-base text-slate-900 focus:border-blue-600 focus:outline-none"
-                        />
-                      </div>
+                      {isOwner && (
+                        <>
+                          <div>
+                            <label className="mb-1.5 block text-xs font-bold text-slate-700">
+                              Nama Toko / Brand
+                            </label>
+                            <div className="relative">
+                              <Store className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-slate-400" />
+                              <input
+                                type="text"
+                                required
+                                value={profStoreName}
+                                onChange={(e) =>
+                                  setProfStoreName(e.target.value)
+                                }
+                                placeholder="IRSAND GADGET"
+                                className="w-full rounded-xl border border-slate-300 bg-white py-2.5 pr-4 pl-10 text-base font-bold text-slate-900 focus:border-blue-600 focus:outline-none"
+                              />
+                            </div>
+                          </div>
 
-                      <div>
-                        <label className="mb-1 block text-xs font-bold text-slate-700">
-                          Konfirmasi Password Baru
-                        </label>
-                        <input
-                          type={showPasswords ? 'text' : 'password'}
-                          required
-                          minLength={6}
-                          value={confirmPassword}
-                          onChange={(e) => setConfirmPassword(e.target.value)}
-                          placeholder="Ulangi password baru"
-                          className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-base text-slate-900 focus:border-blue-600 focus:outline-none"
-                        />
-                      </div>
+                          <div className="grid gap-4 sm:grid-cols-2">
+                            <div>
+                              <label className="mb-1.5 block text-xs font-bold text-slate-700">
+                                WhatsApp Toko (Format 628...)
+                              </label>
+                              <input
+                                type="tel"
+                                value={profWhatsapp}
+                                onChange={(e) =>
+                                  setProfWhatsapp(e.target.value)
+                                }
+                                placeholder="6281234567890"
+                                className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-base text-slate-900 focus:border-blue-600 focus:outline-none"
+                              />
+                            </div>
 
-                      <button
-                        type="submit"
-                        disabled={savingPassword}
-                        className="mt-1 w-full rounded-xl bg-slate-900 py-3 text-xs font-bold text-white shadow-sm transition hover:bg-blue-600 disabled:opacity-60"
-                      >
-                        {savingPassword
-                          ? 'Memperbarui Password...'
-                          : 'Update Password Baru'}
-                      </button>
+                            <div>
+                              <label className="mb-1.5 block text-xs font-bold text-slate-700">
+                                Username Instagram
+                              </label>
+                              <input
+                                type="text"
+                                value={profInstagram}
+                                onChange={(e) =>
+                                  setProfInstagram(e.target.value)
+                                }
+                                placeholder="@irsand.gadget"
+                                className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-base text-slate-900 focus:border-blue-600 focus:outline-none"
+                              />
+                            </div>
+                          </div>
+                        </>
+                      )}
+
+                      <div className="flex justify-end pt-2">
+                        <button
+                          type="submit"
+                          disabled={savingProfile}
+                          className="rounded-xl bg-blue-600 px-5 py-2.5 text-xs font-bold text-white shadow-sm shadow-blue-600/20 transition hover:bg-blue-700 disabled:opacity-60"
+                        >
+                          {savingProfile ? 'Menyimpan...' : 'Simpan Profil'}
+                        </button>
+                      </div>
                     </form>
                   </section>
 
-                  <section className="rounded-3xl border border-rose-100 bg-white p-5 shadow-2xs">
-                    <div className="flex items-center justify-between gap-3">
+                  {/* Kanan: Ganti Password & Logout */}
+                  <div className="space-y-6 lg:col-span-5">
+                    <section className="rounded-3xl border border-slate-200/70 bg-white p-5 shadow-2xs sm:p-6">
+                      <div className="flex items-center gap-3 border-b border-slate-100 pb-4">
+                        <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-blue-50 text-blue-600">
+                          <KeyRound className="h-5 w-5" />
+                        </div>
+                        <div>
+                          <h2 className="text-base font-extrabold text-slate-900">
+                            Ganti Password Login
+                          </h2>
+                          <p className="text-xs text-slate-400">
+                            Tersimpan terenkripsi di NeonDB
+                          </p>
+                        </div>
+                      </div>
+
+                      {passwordError && (
+                        <div className="mt-4 flex items-center gap-2 rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-xs font-semibold text-rose-700">
+                          <AlertCircle className="h-4 w-4 shrink-0" />
+                          <span>{passwordError}</span>
+                        </div>
+                      )}
+
+                      <form
+                        onSubmit={handleChangePassword}
+                        className="mt-4 space-y-3.5"
+                      >
+                        <div>
+                          <label className="mb-1 block text-xs font-bold text-slate-700">
+                            Password Lama
+                          </label>
+                          <div className="relative">
+                            <input
+                              type={showPasswords ? 'text' : 'password'}
+                              required
+                              value={currentPassword}
+                              onChange={(e) =>
+                                setCurrentPassword(e.target.value)
+                              }
+                              placeholder="Masukkan password saat ini"
+                              className="w-full rounded-xl border border-slate-300 bg-white py-2.5 pr-10 pl-3.5 text-base text-slate-900 focus:border-blue-600 focus:outline-none"
+                            />
+                            <button
+                              type="button"
+                              onClick={() => setShowPasswords(!showPasswords)}
+                              className="absolute top-1/2 right-3 -translate-y-1/2 p-1 text-slate-400 hover:text-blue-600"
+                            >
+                              {showPasswords ? (
+                                <EyeOff className="h-4 w-4" />
+                              ) : (
+                                <Eye className="h-4 w-4" />
+                              )}
+                            </button>
+                          </div>
+                        </div>
+
+                        <div>
+                          <label className="mb-1 block text-xs font-bold text-slate-700">
+                            Password Baru (Minimal 6 karakter)
+                          </label>
+                          <input
+                            type={showPasswords ? 'text' : 'password'}
+                            required
+                            minLength={6}
+                            value={newPassword}
+                            onChange={(e) => setNewPassword(e.target.value)}
+                            placeholder="Password baru"
+                            className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-base text-slate-900 focus:border-blue-600 focus:outline-none"
+                          />
+                        </div>
+
+                        <div>
+                          <label className="mb-1 block text-xs font-bold text-slate-700">
+                            Konfirmasi Password Baru
+                          </label>
+                          <input
+                            type={showPasswords ? 'text' : 'password'}
+                            required
+                            minLength={6}
+                            value={confirmPassword}
+                            onChange={(e) => setConfirmPassword(e.target.value)}
+                            placeholder="Ulangi password baru"
+                            className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-base text-slate-900 focus:border-blue-600 focus:outline-none"
+                          />
+                        </div>
+
+                        <button
+                          type="submit"
+                          disabled={savingPassword}
+                          className="mt-1 w-full rounded-xl bg-slate-900 py-3 text-xs font-bold text-white shadow-sm transition hover:bg-blue-600 disabled:opacity-60"
+                        >
+                          {savingPassword
+                            ? 'Memperbarui Password...'
+                            : 'Update Password Baru'}
+                        </button>
+                      </form>
+                    </section>
+
+                    <section className="rounded-3xl border border-rose-100 bg-white p-5 shadow-2xs">
+                      <div className="flex items-center justify-between gap-3">
+                        <div>
+                          <p className="text-xs font-extrabold text-slate-900">
+                            Sesi Login Aktif
+                          </p>
+                          <p className="mt-0.5 text-[11px] text-slate-400">
+                            Keluar dari akun ({profile.username}) di perangkat
+                            ini
+                          </p>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={handleLogout}
+                          className="inline-flex items-center gap-1.5 rounded-xl bg-rose-50 px-4 py-2.5 text-xs font-bold text-rose-600 transition hover:bg-rose-600 hover:text-white"
+                        >
+                          <LogOut className="h-3.5 w-3.5" />
+                          <span>Logout</span>
+                        </button>
+                      </div>
+                    </section>
+                  </div>
+                </div>
+
+                {/* KHUSUS OWNER: MANAJEMEN AKUN PENJUAL TERPISAH (ADEK) */}
+                {isOwner && (
+                  <section className="rounded-3xl border border-blue-100 bg-white p-5 shadow-2xs sm:p-6">
+                    <div className="flex items-center gap-3 border-b border-slate-100 pb-4">
+                      <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-blue-50 text-blue-600">
+                        <Users className="h-5 w-5" />
+                      </div>
                       <div>
-                        <p className="text-xs font-extrabold text-slate-900">
-                          Sesi Login Aktif
-                        </p>
-                        <p className="mt-0.5 text-[11px] text-slate-400">
-                          Keluar dari akun admin di perangkat ini
+                        <h2 className="text-base font-extrabold text-slate-900">
+                          Akun Penjual Terpisah (Adek)
+                        </h2>
+                        <p className="text-xs text-slate-400">
+                          Data kas, laporan & invoice akun di bawah ini
+                          terpisah 100% dan tidak saling terlihat
                         </p>
                       </div>
-                      <button
-                        type="button"
-                        onClick={handleLogout}
-                        className="inline-flex items-center gap-1.5 rounded-xl bg-rose-50 px-4 py-2.5 text-xs font-bold text-rose-600 transition hover:bg-rose-600 hover:text-white"
+                    </div>
+
+                    <div className="mt-5 grid gap-6 lg:grid-cols-12">
+                      {/* Form Buat Akun Adek */}
+                      <form
+                        onSubmit={handleCreateSellerAccount}
+                        className="space-y-3.5 rounded-2xl border border-slate-200/80 bg-slate-50/70 p-4 sm:p-5 lg:col-span-5"
                       >
-                        <LogOut className="h-3.5 w-3.5" />
-                        <span>Logout</span>
-                      </button>
+                        <div className="flex items-center gap-2 text-xs font-extrabold text-slate-800">
+                          <UserPlus className="h-4 w-4 text-blue-600" />
+                          <span>Buat Akun Login Baru</span>
+                        </div>
+
+                        {sellerFormError && (
+                          <div className="flex items-center gap-2 rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-xs font-semibold text-rose-700">
+                            <AlertCircle className="h-4 w-4 shrink-0" />
+                            <span>{sellerFormError}</span>
+                          </div>
+                        )}
+
+                        <div>
+                          <label className="mb-1 block text-xs font-bold text-slate-700">
+                            Nama Panggilan (Muncul di Nota)
+                          </label>
+                          <input
+                            type="text"
+                            required
+                            value={newSellerName}
+                            onChange={(e) => setNewSellerName(e.target.value)}
+                            placeholder="Contoh: Adek / Rian"
+                            className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-base text-slate-900 focus:border-blue-600 focus:outline-none"
+                          />
+                        </div>
+
+                        <div>
+                          <label className="mb-1 block text-xs font-bold text-slate-700">
+                            Username Login
+                          </label>
+                          <input
+                            type="text"
+                            required
+                            minLength={3}
+                            value={newSellerUsername}
+                            onChange={(e) =>
+                              setNewSellerUsername(e.target.value)
+                            }
+                            placeholder="Contoh: adek"
+                            className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-base text-slate-900 focus:border-blue-600 focus:outline-none"
+                          />
+                        </div>
+
+                        <div>
+                          <label className="mb-1 block text-xs font-bold text-slate-700">
+                            Password Login (Min. 6 karakter)
+                          </label>
+                          <input
+                            type="text"
+                            required
+                            minLength={6}
+                            value={newSellerPassword}
+                            onChange={(e) =>
+                              setNewSellerPassword(e.target.value)
+                            }
+                            placeholder="Contoh: adek12345"
+                            className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-base text-slate-900 focus:border-blue-600 focus:outline-none"
+                          />
+                        </div>
+
+                        <button
+                          type="submit"
+                          disabled={creatingSeller}
+                          className="inline-flex w-full items-center justify-center gap-1.5 rounded-xl bg-blue-600 py-2.5 text-xs font-bold text-white shadow-sm transition hover:bg-blue-700 disabled:opacity-60"
+                        >
+                          <UserPlus className="h-4 w-4" />
+                          <span>
+                            {creatingSeller
+                              ? 'Membuat Akun...'
+                              : 'Buat Akun Terpisah'}
+                          </span>
+                        </button>
+                      </form>
+
+                      {/* Daftar Akun Adek yang Terdaftar */}
+                      <div className="space-y-3 lg:col-span-7">
+                        <p className="text-xs font-extrabold text-slate-700">
+                          Daftar Akun Terdaftar ({sellers.length})
+                        </p>
+
+                        {sellers.length === 0 ? (
+                          <div className="rounded-2xl border border-dashed border-slate-200 p-8 text-center text-xs text-slate-400">
+                            Belum ada akun tambahan. Isi form di samping untuk
+                            membuat akun login terpisah untuk adek lu.
+                          </div>
+                        ) : (
+                          <div className="divide-y divide-slate-100 rounded-2xl border border-slate-200/80 bg-white">
+                            {sellers.map((s) => (
+                              <div
+                                key={s.id}
+                                className="flex flex-wrap items-center justify-between gap-3 p-4"
+                              >
+                                <div className="flex items-center gap-3">
+                                  <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-sky-100 text-xs font-extrabold text-blue-700 uppercase">
+                                    {s.display_name.slice(0, 2)}
+                                  </div>
+                                  <div>
+                                    <p className="text-sm font-extrabold text-slate-900">
+                                      {s.display_name}
+                                    </p>
+                                    <p className="font-mono text-xs text-slate-500">
+                                      Username: <strong>{s.username}</strong>
+                                    </p>
+                                  </div>
+                                </div>
+
+                                <div className="flex items-center gap-2">
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      setResetTargetSeller(s);
+                                      setResetSellerPassValue('');
+                                    }}
+                                    className="inline-flex items-center gap-1 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-xs font-bold text-amber-800 transition hover:bg-amber-500 hover:text-white"
+                                  >
+                                    <KeyRound className="h-3.5 w-3.5" />
+                                    <span>Reset Password</span>
+                                  </button>
+
+                                  <button
+                                    type="button"
+                                    onClick={() => handleDeleteSeller(s)}
+                                    title="Hapus Akun"
+                                    className="flex h-8 w-8 items-center justify-center rounded-xl border border-rose-100 bg-rose-50 text-rose-600 transition hover:bg-rose-600 hover:text-white"
+                                  >
+                                    <Trash2 className="h-3.5 w-3.5" />
+                                  </button>
+                                </div>
+                              </div>
+                            ))}
+                          </div>
+                        )}
+                      </div>
                     </div>
                   </section>
-                </div>
+                )}
               </div>
             )}
           </main>
 
-          {/* BOTTOM NAVIGATION BAR KHUSUS HP (6 KOLOM PRESISI) */}
-          <nav className="no-print fixed right-0 bottom-0 left-0 z-30 grid grid-cols-6 items-center border-t border-slate-200/90 bg-white/95 px-1 py-1.5 backdrop-blur lg:hidden">
+          {/* BOTTOM NAVIGATION BAR KHUSUS HP */}
+          <nav
+            className={`no-print fixed right-0 bottom-0 left-0 z-30 grid items-center border-t border-slate-200/90 bg-white/95 px-1 py-1.5 backdrop-blur lg:hidden ${
+              isOwner ? 'grid-cols-6' : 'grid-cols-5'
+            }`}
+          >
             {navItems.map((item) => {
               const active = activeNav === item.id;
               return (
@@ -2924,7 +3257,7 @@ export default function AdminDashboardClient({
             <div className="max-h-[90vh] w-full max-w-md overflow-y-auto rounded-3xl border border-slate-100 bg-white p-5 shadow-2xl sm:p-6">
               <div className="flex items-center justify-between border-b border-slate-100 pb-4">
                 <h3 className="text-base font-extrabold text-slate-900">
-                  Catat Arus Kas Baru
+                  Catat Arus Kas ({profile.display_name})
                 </h3>
                 <button
                   type="button"
@@ -3294,7 +3627,6 @@ export default function AdminDashboardClient({
                   </div>
                 </div>
 
-                {/* Daftar Item Barang */}
                 <div className="space-y-3 rounded-2xl border border-blue-100 bg-blue-50/40 p-3.5 sm:p-4">
                   <div className="flex items-center justify-between">
                     <span className="text-xs font-extrabold text-blue-700 uppercase">
@@ -3466,7 +3798,6 @@ export default function AdminDashboardClient({
                   </div>
                 </div>
 
-                {/* Kolom Pengisian Tanda Tangan Digital */}
                 <div className="rounded-2xl border border-slate-200 bg-slate-50/70 p-3.5 sm:p-4">
                   <p className="mb-2.5 text-xs font-extrabold text-slate-800">
                     Tanda Tangan Digital (Bisa diisi sekarang atau nanti saat
@@ -3479,7 +3810,7 @@ export default function AdminDashboardClient({
                       onChange={setBuyerSignature}
                     />
                     <SignaturePad
-                      label={`Tanda Tangan Admin (${profile.store_name})`}
+                      label={`Tanda Tangan Penjual (${profile.display_name})`}
                       value={sellerSignature}
                       onChange={setSellerSignature}
                     />
@@ -3506,8 +3837,8 @@ export default function AdminDashboardClient({
                     className="h-4 w-4 rounded border-emerald-400 text-blue-600 focus:ring-blue-500"
                   />
                   <span>
-                    Catat otomatis ke <strong>Uang Masuk</strong> (Dashboard
-                    & Financial Reports)
+                    Catat otomatis ke <strong>Uang Masuk</strong> akun{' '}
+                    {profile.display_name}
                   </span>
                 </label>
 
@@ -3530,6 +3861,69 @@ export default function AdminDashboardClient({
                         ? 'Menyimpan...'
                         : 'Simpan & Lihat Nota PDF'}
                     </span>
+                  </button>
+                </div>
+              </form>
+            </div>
+          </div>
+        )}
+
+        {/* ================= MODAL 4: RESET PASSWORD AKUN ADEK (KHUSUS OWNER) ================= */}
+        {resetTargetSeller && (
+          <div className="no-print fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4 backdrop-blur-xs">
+            <div className="w-full max-w-sm rounded-3xl border border-slate-100 bg-white p-6 shadow-2xl">
+              <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+                <div>
+                  <h3 className="text-base font-extrabold text-slate-900">
+                    Reset Password Akun
+                  </h3>
+                  <p className="text-xs text-slate-400">
+                    Akun: <strong>{resetTargetSeller.display_name}</strong> (@
+                    {resetTargetSeller.username})
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setResetTargetSeller(null)}
+                  className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100"
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              </div>
+
+              <form
+                onSubmit={handleResetSellerPassword}
+                className="mt-4 space-y-4"
+              >
+                <div>
+                  <label className="mb-1 block text-xs font-bold text-slate-700">
+                    Password Baru (Min. 6 karakter)
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    minLength={6}
+                    value={resetSellerPassValue}
+                    onChange={(e) => setResetSellerPassValue(e.target.value)}
+                    placeholder="Masukkan password baru"
+                    className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-base text-slate-900 focus:border-blue-600 focus:outline-none"
+                  />
+                </div>
+
+                <div className="flex justify-end gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setResetTargetSeller(null)}
+                    className="rounded-xl border border-slate-200 px-4 py-2.5 text-xs font-bold text-slate-600 hover:bg-slate-50"
+                  >
+                    Batal
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={resettingSellerPass}
+                    className="rounded-xl bg-blue-600 px-5 py-2.5 text-xs font-bold text-white shadow-sm hover:bg-blue-700 disabled:opacity-60"
+                  >
+                    {resettingSellerPass ? 'Menyimpan...' : 'Simpan Password'}
                   </button>
                 </div>
               </form>
@@ -3640,7 +4034,8 @@ export default function AdminDashboardClient({
                     Jual Beli & Tukar Tambah Smartphone
                   </p>
                   <p className="text-[10px] text-slate-500">
-                    Instagram: {profile.instagram_handle}
+                    Instagram: {profile.instagram_handle} • Sales:{' '}
+                    {profile.display_name}
                   </p>
                 </div>
               </div>
@@ -3855,7 +4250,7 @@ export default function AdminDashboardClient({
                     )}
                   </div>
                   <p className="border-t border-slate-300 px-2 pt-1 font-bold text-blue-600">
-                    {profile.store_name}
+                    {profile.display_name} ({profile.store_name})
                   </p>
                 </div>
               </div>
@@ -3894,7 +4289,7 @@ export default function AdminDashboardClient({
               />
 
               <SignaturePad
-                label={`Tanda Tangan Admin (${profile.store_name})`}
+                label={`Tanda Tangan Penjual (${profile.display_name})`}
                 value={codSellerSig}
                 onChange={setCodSellerSig}
               />

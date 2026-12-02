@@ -1,12 +1,7 @@
 import { Suspense } from 'react';
-import { cookies } from 'next/headers';
 import { redirect } from 'next/navigation';
 import { sql } from '../../lib/db';
-import {
-  COOKIE_NAME,
-  ensureAdminUser,
-  verifySessionToken,
-} from '../../lib/auth';
+import { getCurrentAdmin } from '../../lib/auth';
 import {
   DEFAULT_LANDING_CONTENT,
   getLandingContent,
@@ -16,6 +11,7 @@ import AdminDashboardClient, {
   InvoiceRecord,
   InvoiceProductItem,
   AdminProfileData,
+  SellerAccountItem,
 } from './AdminDashboardClient';
 
 function formatDateISO(val: unknown): string {
@@ -40,47 +36,52 @@ function formatDateISO(val: unknown): string {
 }
 
 async function AdminContent() {
-  const cookieStore = await cookies();
-  const token = cookieStore.get(COOKIE_NAME)?.value;
-  const session = verifySessionToken(token);
+  const admin = await getCurrentAdmin();
 
-  if (!session) {
+  if (!admin) {
     redirect('/login');
   }
-
-  await ensureAdminUser();
 
   await sql`
     ALTER TABLE invoices
     ADD COLUMN IF NOT EXISTS payment_method VARCHAR(30) DEFAULT 'TRANSFER',
     ADD COLUMN IF NOT EXISTS buyer_signature TEXT,
-    ADD COLUMN IF NOT EXISTS seller_signature TEXT
+    ADD COLUMN IF NOT EXISTS seller_signature TEXT,
+    ADD COLUMN IF NOT EXISTS admin_id INTEGER
   `;
 
-  const [txRows, invoiceRows, itemRows, adminRows, initialLanding] =
+  const [txRows, invoiceRows, itemRows, sellerRows, initialLanding] =
     await Promise.all([
       sql`
         SELECT id, type, category, title, imei, amount, payment_method, notes, transaction_date
         FROM transactions
+        WHERE admin_id = ${admin.id}
         ORDER BY transaction_date DESC, id DESC
       `,
       sql`
         SELECT id, invoice_number, customer_name, customer_phone, payment_method, status, total_amount, notes, invoice_date, buyer_signature, seller_signature
         FROM invoices
+        WHERE admin_id = ${admin.id}
         ORDER BY invoice_date DESC, id DESC
       `,
       sql`
-        SELECT id, invoice_id, item_name, imei_sn, condition, warranty, qty, price
-        FROM invoice_items
-        ORDER BY id ASC
+        SELECT ii.id, ii.invoice_id, ii.item_name, ii.imei_sn, ii.condition, ii.warranty, ii.qty, ii.price
+        FROM invoice_items ii
+        INNER JOIN invoices inv ON inv.id = ii.invoice_id
+        WHERE inv.admin_id = ${admin.id}
+        ORDER BY ii.id ASC
       `,
-      sql`
-        SELECT username, display_name, store_name, whatsapp_number, instagram_handle
-        FROM admin_users
-        ORDER BY id ASC
-        LIMIT 1
-      `,
-      getLandingContent(),
+      admin.role === 'owner'
+        ? sql`
+            SELECT id, username, display_name, role
+            FROM admin_users
+            WHERE role = 'seller'
+            ORDER BY id ASC
+          `
+        : Promise.resolve([]),
+      admin.role === 'owner'
+        ? getLandingContent()
+        : Promise.resolve(DEFAULT_LANDING_CONTENT),
     ]);
 
   const initialTransactions: TransactionItem[] = txRows.map((r) => ({
@@ -130,26 +131,29 @@ async function AdminContent() {
     };
   });
 
-  const adminRow = adminRows[0];
   const initialProfile: AdminProfileData = {
-    username: adminRow ? String(adminRow.username) : session.username,
-    display_name: adminRow ? String(adminRow.display_name || 'Irsand') : 'Irsand',
-    store_name: adminRow
-      ? String(adminRow.store_name || 'IRSAND GADGET')
-      : 'IRSAND GADGET',
-    whatsapp_number: adminRow
-      ? String(adminRow.whatsapp_number || '6281234567890')
-      : '6281234567890',
-    instagram_handle: adminRow
-      ? String(adminRow.instagram_handle || '@irsand.gadget')
-      : '@irsand.gadget',
+    id: admin.id,
+    username: admin.username,
+    display_name: admin.display_name,
+    store_name: admin.store_name,
+    whatsapp_number: admin.whatsapp_number,
+    instagram_handle: admin.instagram_handle,
+    role: admin.role,
   };
+
+  const initialSellers: SellerAccountItem[] = sellerRows.map((r) => ({
+    id: Number(r.id),
+    username: String(r.username),
+    display_name: String(r.display_name || r.username),
+    role: 'seller',
+  }));
 
   return (
     <AdminDashboardClient
       initialTransactions={initialTransactions}
       initialInvoices={initialInvoices}
       initialProfile={initialProfile}
+      initialSellers={initialSellers}
       initialLanding={initialLanding}
       defaultLanding={DEFAULT_LANDING_CONTENT}
     />

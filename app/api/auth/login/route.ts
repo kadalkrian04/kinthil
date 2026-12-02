@@ -36,7 +36,7 @@ export async function POST(request: Request) {
       );
     }
 
-    const token = createSessionToken(String(user.username));
+    const token = createSessionToken(String(user.username), Number(user.id));
     const cookieStore = await cookies();
 
     cookieStore.set(COOKIE_NAME, token, {
